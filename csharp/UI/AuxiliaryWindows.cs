@@ -3238,7 +3238,8 @@ namespace OpenPixel.UI
                 }
                 _parkedHidden = false;
 
-            float tbScale = Math.Clamp((_state.Settings.PillSizePercent / 100.0f) * 1.08f, 0.75f, 1.35f);
+            float rawTbPct = _state.Settings.TaskbarSizePercent <= 0.1f ? 100.0f : _state.Settings.TaskbarSizePercent;
+            float tbScale = Math.Clamp((rawTbPct / 100.0f) * 1.08f, 0.70f, 1.45f);
             _tbScale = tbScale;
 
             Rectangle monitor = TargetMonitor().Bounds;

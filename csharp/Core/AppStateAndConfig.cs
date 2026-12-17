@@ -251,6 +251,7 @@ namespace OpenPixel.Core
         public float DeckPointerSpeed { get; set; } = 1.0f;
         public float DeckScrollSpeed { get; set; } = 1.0f;
         public bool BottomTaskbarEnabled { get; set; } = false;
+        public float TaskbarSizePercent { get; set; } = 100.0f;
         public bool TaskbarMultiMonitor { get; set; } = false;
         public bool TaskbarPerScreenApps { get; set; } = true;
         public bool TaskbarAutoHideMaximized { get; set; } = false; // OFF by default: always show
