@@ -289,8 +289,8 @@ namespace OpenPixel.UI
                 outRadius = 0.0f;
                 return;
             }
-            // Customizable idle length (170px at 100%) and idle width/thickness (0% = Hidden, 1..250% = 2.0..14.0 DIP, always smoothly visible!)
-            float idleBaseW = idleLenFactor <= 0.01f ? 48.0f : (170.0f * idleLenFactor);
+            // Customizable idle length (184px at 100%) and idle width/thickness (0% = Hidden, 1..250% = 2.0..14.0 DIP, always smoothly visible!)
+            float idleBaseW = idleLenFactor <= 0.01f ? 48.0f : (184.0f * idleLenFactor);
             float idleBaseH = idleWidthFactor <= 0.01f
                 ? 1.0f
                 : Math.Clamp(2.0f + idleWidthFactor * 2.5f + (idleWidthFactor > 1.0f ? (idleWidthFactor - 1.0f) * 4.5f : 0.0f), 2.0f, 14.0f);

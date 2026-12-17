@@ -7,8 +7,8 @@ namespace OpenPixel.Core
 {
     public static class DipMetrics
     {
-        public const float PillW = 248.0f;
-        public const float PillH = 40.0f;
+        public const float PillW = 264.0f;
+        public const float PillH = 42.0f;
         public const float RecPillW = 292.0f;
         public const float CardW = 456.0f;
         public const float CardWTerminal = 640.0f;
@@ -46,8 +46,8 @@ namespace OpenPixel.Core
             out float pillW, out float pillH,
             out float openW, out float openH)
         {
-            pillW = Math.Clamp(workW * 0.145f, 212.0f, 244.0f);
-            pillH = Math.Clamp(workH * 0.040f, 36.5f, 39.0f);
+            pillW = Math.Clamp(workW * 0.168f, 244.0f, 286.0f);
+            pillH = Math.Clamp(workH * 0.044f, 40.0f, 44.0f);
             openW = Math.Clamp(workW * 0.34f, 480.0f, 540.0f);
             openH = Math.Clamp(workH * 0.24f, 172.0f, 268.0f);
         }

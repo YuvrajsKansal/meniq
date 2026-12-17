@@ -235,7 +235,7 @@ namespace OpenPixel.UI
 
             // Taskbar
             new("meniq bottom taskbar", "Custom Liquid Glass taskbar with Start, pinned apps, tray overflow & clock", SettingsCategory.Taskbar, "taskbar bottom bar dock tray overflow arrow"),
-            new("Taskbar size", "Adjust the bottom taskbar size independently from the top notch", SettingsCategory.Taskbar, "taskbar size resize scale width height dock"),
+            new("Taskbar size", "Scale the bottom taskbar dock independently from notch size", SettingsCategory.Taskbar, "taskbar size scale height dock resize"),
             new("Auto-hide taskbar when maximized", "Hide custom taskbar behind maximized windows", SettingsCategory.Taskbar, "taskbar auto hide maximized"),
             new("Show on every monitor & Window previews", "Multi-monitor taskbar, per-screen apps, hover previews, Win+1-9 shortcuts", SettingsCategory.Taskbar, "taskbar monitor previews win number shortcut"),
             new("Show battery percentage next to icon", "Display exact battery percentage inline beside the taskbar battery indicator", SettingsCategory.Taskbar, "battery percentage inline taskbar power clock date format"),
@@ -1501,7 +1501,7 @@ namespace OpenPixel.UI
                         Section("APPEARANCE", paneX, ref py, contentTheme);
                         // The card has to measure every row it actually draws.
                         float surfaceH = CardHeight(
-                            SegH, SliderH, SliderH, SliderH, SliderH, SliderH, 38.0f, SegH, HairH,   // shape, sizes, idle length, idle width, font, reset, motion
+                            SegH, SliderH, SliderH, SliderH, SliderH, SliderH, SliderH, 38.0f, SegH, HairH,   // shape, notch size, open size, taskbar size, idle length, idle width, font, reset, motion
                             22.0f, 64.0f, 82.0f,                           // Surface title, copy, theme pills
                             SliderH, SegH,                                 // glass blur, accent palette
                             24.0f, 48.0f, 78.0f,                           // Font title, copy, font pills
@@ -1518,12 +1518,22 @@ namespace OpenPixel.UI
                             });
                         int curPillPx = (int)MathF.Round(optPillW * Math.Clamp(s.PillSizePercent / 100.0f, 0.70f, 1.40f));
                         int curOpenPx = (int)MathF.Round(optOpenW * Math.Clamp(s.OpenSizePercent / 100.0f, 0.70f, 1.50f));
+                        float tbPct = Math.Clamp(s.TaskbarSizePercent <= 0.1f ? 100.0f : s.TaskbarSizePercent, 70.0f, 135.0f);
+                        int curTbPx = (int)MathF.Round(54.0f * (tbPct / 100.0f) * 1.08f);
                         Slider("Notch size", $"{(int)s.PillSizePercent}% \u00B7 {curPillPx}px", paneX + 16, ref cy, paneW - 32,
                             (s.PillSizePercent - 70.0f) / 70.0f, "pillsize", contentTheme,
                             n => { s.PillSizePercent = Math.Clamp(70.0f + n * 70.0f, 70.0f, 140.0f); _state.SnapNextGeometryFrame = true; NotifyChanged(); });
                         Slider("Notch open size", $"{(int)s.OpenSizePercent}% \u00B7 {curOpenPx}px", paneX + 16, ref cy, paneW - 32,
                             (s.OpenSizePercent - 70.0f) / 80.0f, "opensize", contentTheme,
                             n => { s.OpenSizePercent = Math.Clamp(70.0f + n * 80.0f, 70.0f, 150.0f); _state.SnapNextGeometryFrame = true; NotifyChanged(); });
+                        Slider("Taskbar size", $"{(int)Math.Round(tbPct)}% \u00B7 {curTbPx}px", paneX + 16, ref cy, paneW - 32,
+                            (tbPct - 70.0f) / 65.0f, "tbsize", contentTheme,
+                            n =>
+                            {
+                                s.TaskbarSizePercent = Math.Clamp(70.0f + n * 65.0f, 70.0f, 135.0f);
+                                AuxiliaryWindows.UpdateBottomTaskbar(_state);
+                                NotifyChanged();
+                            });
                         string idleLenLabel = s.IdleNotchLengthPercent <= 0.5f ? "Hidden" : $"{(int)Math.Round(s.IdleNotchLengthPercent)}%";
                         Slider("Idle length", idleLenLabel, paneX + 16, ref cy, paneW - 32,
                             Math.Clamp(s.IdleNotchLengthPercent / 150.0f, 0.0f, 1.0f), "idlelen", contentTheme,
@@ -1549,6 +1559,7 @@ namespace OpenPixel.UI
                             _renderer.AddHitRegion("reset-display-opt", optBtn, () =>
                             {
                                 s.PillSizePercent = 100.0f;
+                                s.TaskbarSizePercent = 100.0f;
                                 s.OpenSizePercent = 100.0f;
                                 s.IdleNotchLengthPercent = 100.0f;
                                 s.IdleNotchWidthPercent = 100.0f;
@@ -1556,6 +1567,7 @@ namespace OpenPixel.UI
                                 s.CornerRadiusScale = 1.0f;
                                 s.TopEdgeDistanceDip = 0.0f;
                                 _state.SnapNextGeometryFrame = true;
+                                AuxiliaryWindows.UpdateBottomTaskbar(_state);
                                 NotifyChanged();
                             });
                         }
@@ -2319,6 +2331,18 @@ namespace OpenPixel.UI
                                 s.TaskbarDockStyle = idx == 1 ? TaskbarDockStyle.FloatingPill : TaskbarDockStyle.DockedGlassBar;
                                 AuxiliaryWindows.UpdateBottomTaskbar(_state);
                                 AuxiliaryWindows.NotifyTaskbarAutoHideChanged();
+                                NotifyChanged();
+                            });
+                        py += 6.0f;
+
+                        float curTbSizePct = Math.Clamp(s.TaskbarSizePercent <= 0.1f ? 100.0f : s.TaskbarSizePercent, 70.0f, 135.0f);
+                        int curTbHeightPx = (int)MathF.Round(54.0f * (curTbSizePct / 100.0f) * 1.08f);
+                        Slider("Taskbar size", $"{(int)Math.Round(curTbSizePct)}% \u00B7 {curTbHeightPx}px", paneX, ref py, paneW,
+                            (curTbSizePct - 70.0f) / 65.0f, "tbsize-tab", contentTheme,
+                            n =>
+                            {
+                                s.TaskbarSizePercent = Math.Clamp(70.0f + n * 65.0f, 70.0f, 135.0f);
+                                AuxiliaryWindows.UpdateBottomTaskbar(_state);
                                 NotifyChanged();
                             });
                         py += 6.0f;

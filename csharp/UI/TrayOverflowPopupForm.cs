@@ -106,6 +106,7 @@ namespace OpenPixel.UI
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+        [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int pvAttr, int cbAttr);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, int dwFlags, System.Text.StringBuilder lpExeName, ref int lpdwSize);
@@ -136,39 +137,90 @@ namespace OpenPixel.UI
 
         private bool IsNativeMenuCurrentlyOpen()
         {
-            IntPtr menuWnd = FindWindowW("#32768", null);
-            if (menuWnd != IntPtr.Zero && IsWindowVisible(menuWnd))
+            bool foundMenu = false;
+            EnumWindows((w, _) =>
             {
-                if (GetWindowRect(menuWnd, out RECT_NATIVE mr))
-                    _lastNativeMenuRect = Rectangle.FromLTRB(mr.left, mr.top, mr.right, mr.bottom);
+                if (w == Handle || !IsWindowVisible(w)) return true;
+                var sb = new System.Text.StringBuilder(64);
+                GetClassNameW(w, sb, sb.Capacity);
+                string cls = sb.ToString();
+                if (cls == "#32768")
+                {
+                    if (GetWindowRect(w, out RECT_NATIVE mr) && (mr.right - mr.left) > 10 && (mr.bottom - mr.top) > 10)
+                        _lastNativeMenuRect = Rectangle.FromLTRB(mr.left, mr.top, mr.right, mr.bottom);
+                    foundMenu = true;
+                    return false;
+                }
+                if (_nativeMenuOwnerPid != 0)
+                {
+                    GetWindowThreadProcessId(w, out uint wpid);
+                    if (wpid == _nativeMenuOwnerPid)
+                    {
+                        if (DwmGetWindowAttribute(w, 14 /* DWMWA_CLOAKED */, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+                            return true;
+                        if (GetWindowRect(w, out RECT_NATIVE fr))
+                        {
+                            int rw = fr.right - fr.left, rh = fr.bottom - fr.top;
+                            if (rw >= 36 && rw <= 600 && rh >= 24 && rh <= 820)
+                            {
+                                _lastNativeMenuRect = Rectangle.FromLTRB(fr.left, fr.top, fr.right, fr.bottom);
+                                foundMenu = true;
+                                return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            }, IntPtr.Zero);
+            if (foundMenu)
+            {
+                _ignoreDeactivateUntilMs = Math.Max(_ignoreDeactivateUntilMs, Environment.TickCount64 + 800);
                 return true;
             }
             var gti = new GUITHREADINFO_NATIVE { cbSize = Marshal.SizeOf<GUITHREADINFO_NATIVE>() };
             if (GetGUIThreadInfo(0, ref gti) && (gti.flags & 0x04 /* GUI_INMENUMODE */) != 0)
+            {
+                _ignoreDeactivateUntilMs = Math.Max(_ignoreDeactivateUntilMs, Environment.TickCount64 + 800);
+                return true;
+            }
+            return false;
+        }
+
+        internal bool ShouldSuppressForegroundDismiss(IntPtr newFgHwnd)
+        {
+            if (IsDisposed || !Visible) return false;
+            long now = Environment.TickCount64;
+            if (!_contextMenuOpen && !_waitingNativeMenu && !_outsideClickWatch && now >= _ignoreDeactivateUntilMs)
+                return false;
+
+            if (newFgHwnd == IntPtr.Zero || newFgHwnd == Handle)
                 return true;
 
-            bool foundPopup = false;
-            if (_nativeMenuOwnerPid != 0)
-            {
-                EnumWindows((w, _) =>
-                {
-                    if (!IsWindowVisible(w) || w == Handle) return true;
-                    GetWindowThreadProcessId(w, out uint wpid);
-                    if (wpid != _nativeMenuOwnerPid) return true;
-                    if (GetWindowRect(w, out RECT_NATIVE fr))
-                    {
-                        int rw = fr.right - fr.left, rh = fr.bottom - fr.top;
-                        if (rw >= 36 && rw <= 600 && rh >= 24 && rh <= 820)
-                        {
-                            _lastNativeMenuRect = Rectangle.FromLTRB(fr.left, fr.top, fr.right, fr.bottom);
-                            foundPopup = true;
-                            return false;
-                        }
-                    }
-                    return true;
-                }, IntPtr.Zero);
-            }
-            return foundPopup;
+            GetWindowThreadProcessId(newFgHwnd, out uint fgPid);
+            if (fgPid == (uint)Environment.ProcessId)
+                return true;
+
+            var sb = new System.Text.StringBuilder(64);
+            GetClassNameW(newFgHwnd, sb, sb.Capacity);
+            string cls = sb.ToString();
+            if (cls == "#32768" ||
+                cls.Contains("Menu", StringComparison.OrdinalIgnoreCase) ||
+                cls.Contains("Popup", StringComparison.OrdinalIgnoreCase) ||
+                cls.Contains("ToolTip", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            // Clicking an app command inside the native menu may open a full app window:
+            // let normal full-size app windows dismiss the tray popup, while keeping hidden
+            // message-only/tiny tray windows and small owner popups protected.
+            GetWindowRect(newFgHwnd, out RECT_NATIVE rc);
+            int rw = rc.right - rc.left, rh = rc.bottom - rc.top;
+            if (_nativeMenuOwnerPid != 0 && fgPid == _nativeMenuOwnerPid)
+                return rw < 480 || rh < 360;
+
+            if ((_waitingNativeMenu || _outsideClickWatch) && (rw < 480 || rh < 360))
+                return true;
+
+            return false;
         }
 
         private bool IsPointInsideMenuOrOwnerPopup(Point pt)
@@ -251,8 +303,8 @@ namespace OpenPixel.UI
                         _nativeMenuOpenedAtMs = Environment.TickCount64 - 800;
                         return;
                     }
-                    // Only hide if outside both tray & active app menus after right-click grace period
-                    if (Environment.TickCount64 - _nativeMenuOpenedAtMs >= 1600)
+                    // Hide cleanly if clicking outside both tray & active app menus after native menu was seen or grace period elapsed
+                    if (_sawNativeMenu || Environment.TickCount64 - _nativeMenuOpenedAtMs >= 1600)
                         HidePopup();
                 }
             }

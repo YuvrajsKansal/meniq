@@ -1601,6 +1601,8 @@ namespace OpenPixel.UI
         private int _lastDockShownY;
         private string _lastHoverKey = "";
         private bool _trayExpanded;
+        private uint _inlineTrayMenuPid;
+        private long _inlineTrayMenuUntilMs;
         private long _lastPaintTicks;
         private bool _paintPending;
         private int _clockMinute = -1;
@@ -1921,6 +1923,20 @@ namespace OpenPixel.UI
                                 BeginInvoke(new Action(() =>
                                 {
                                     if (IsDisposed || IsOwnTaskbarWindow(hwnd)) return;
+                                    if (_trayOverflowPopup != null && !_trayOverflowPopup.IsDisposed && _trayOverflowPopup.ShouldSuppressForegroundDismiss(hwnd))
+                                        return;
+                                    if (Environment.TickCount64 < _inlineTrayMenuUntilMs)
+                                    {
+                                        Win32Layered.GetWindowThreadProcessId(hwnd, out uint fgPid);
+                                        var sbCls = new System.Text.StringBuilder(64);
+                                        GetClassName(hwnd, sbCls, sbCls.Capacity);
+                                        string fgCls = sbCls.ToString();
+                                        if (fgCls == "#32768" ||
+                                            fgCls.Contains("Menu", StringComparison.OrdinalIgnoreCase) ||
+                                            fgCls.Contains("Popup", StringComparison.OrdinalIgnoreCase) ||
+                                            (_inlineTrayMenuPid != 0 && fgPid == _inlineTrayMenuPid))
+                                            return;
+                                    }
                                     DismissAllTaskbarPopups();
                                 }));
                             }
@@ -2335,6 +2351,7 @@ namespace OpenPixel.UI
                    (_trayOverflowPopup != null && !_trayOverflowPopup.IsDisposed && _trayOverflowPopup.Visible) ||
                    (_startMenuForm != null && !_startMenuForm.IsDisposed && _startMenuForm.Visible) ||
                    (_quickControlCenter != null && !_quickControlCenter.IsDisposed && _quickControlCenter.Visible) ||
+                   Environment.TickCount64 < _inlineTrayMenuUntilMs ||
                    _trayExpanded;
         }
 
@@ -3238,8 +3255,8 @@ namespace OpenPixel.UI
                 }
                 _parkedHidden = false;
 
-            float rawTbPct = _state.Settings.TaskbarSizePercent <= 0.1f ? 100.0f : _state.Settings.TaskbarSizePercent;
-            float tbScale = Math.Clamp((rawTbPct / 100.0f) * 1.08f, 0.70f, 1.45f);
+            float tbSizePct = Math.Clamp(_state.Settings.TaskbarSizePercent <= 0.1f ? 100.0f : _state.Settings.TaskbarSizePercent, 70.0f, 135.0f);
+            float tbScale = Math.Clamp((tbSizePct / 100.0f) * 1.08f, 0.72f, 1.45f);
             _tbScale = tbScale;
 
             Rectangle monitor = TargetMonitor().Bounds;
@@ -4643,7 +4660,12 @@ namespace OpenPixel.UI
                     if (_trayHitZones[i].Rect.Contains(lx, ly))
                     {
                         Point spt = PointToScreen(e.Location);
-                        TrayIcons.InvokeClick(_trayHitZones[i].Entry, rightClick: true, spt.X, spt.Y);
+                        TrayEntry te = _trayHitZones[i].Entry;
+                        uint tpid = 0;
+                        if (te?.Hwnd != IntPtr.Zero) Win32Layered.GetWindowThreadProcessId(te.Hwnd, out tpid);
+                        _inlineTrayMenuPid = tpid;
+                        _inlineTrayMenuUntilMs = Environment.TickCount64 + 1800;
+                        TrayIcons.InvokeClick(te, rightClick: true, spt.X, spt.Y);
                         return;
                     }
                 }

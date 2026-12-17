@@ -2660,6 +2660,7 @@ namespace OpenPixel
             s.DrawWithProcessor = false;
             s.ReduceMotion = true;                     // settled frames, no spring in flight
             s.PillSizePercent = 100.0f;
+            s.TaskbarSizePercent = 100.0f;
             s.OpenSizePercent = 100.0f;
             s.CornerRadiusScale = 1.0f;
             s.TextScale = 1.0f;

@@ -187,6 +187,7 @@ namespace OpenPixel
             s.Shape = IslandShape.Notch;
             s.ReduceMotion = true;
             s.PillSizePercent = 100.0f;
+            s.TaskbarSizePercent = 100.0f;
             s.OpenSizePercent = 100.0f;
             s.CornerRadiusScale = 1.0f;
             s.TextScale = 1.0f;
