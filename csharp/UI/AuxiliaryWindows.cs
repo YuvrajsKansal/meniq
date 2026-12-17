@@ -2344,15 +2344,20 @@ namespace OpenPixel.UI
             return false;
         }
 
-        private bool AnyTaskbarPopupOpen()
+        private bool AnyNonHoverPopupOpen()
         {
             return (_glassContextMenu != null && !_glassContextMenu.IsDisposed && _glassContextMenu.Visible) ||
-                   (_hoverPopup != null && !_hoverPopup.IsDisposed && _hoverPopup.Visible) ||
                    (_trayOverflowPopup != null && !_trayOverflowPopup.IsDisposed && _trayOverflowPopup.Visible) ||
                    (_startMenuForm != null && !_startMenuForm.IsDisposed && _startMenuForm.Visible) ||
                    (_quickControlCenter != null && !_quickControlCenter.IsDisposed && _quickControlCenter.Visible) ||
                    Environment.TickCount64 < _inlineTrayMenuUntilMs ||
                    _trayExpanded;
+        }
+
+        private bool AnyTaskbarPopupOpen()
+        {
+            return (_hoverPopup != null && !_hoverPopup.IsDisposed && _hoverPopup.Visible) ||
+                   AnyNonHoverPopupOpen();
         }
 
         private static bool DoesWindowCoverMonitor(IntPtr hwnd, Rectangle mon)
@@ -4396,7 +4401,7 @@ namespace OpenPixel.UI
 
         private void UpdateHoverPopup(float mx, float my)
         {
-            if (_draggingPinActive || (_glassContextMenu != null && _glassContextMenu.Visible))
+            if (_draggingPinActive || AnyNonHoverPopupOpen())
                 return;
 
             foreach (var z in _hoverZones)
@@ -4432,7 +4437,7 @@ namespace OpenPixel.UI
                     _hoverDwellTimer.Tick += (_, _) =>
                     {
                         _hoverDwellTimer.Stop();
-                        if (IsDisposed || string.IsNullOrEmpty(_pendingHoverKey) || _draggingPinActive || AnyTaskbarPopupOpen()) return;
+                        if (IsDisposed || string.IsNullOrEmpty(_pendingHoverKey) || _draggingPinActive || AnyNonHoverPopupOpen()) return;
                         _lastHoverKey = _pendingHoverKey;
                         _activeHoverScreenX = _pendingHoverX;
                         EnsureHoverPopupCreated();
