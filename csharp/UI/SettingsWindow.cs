@@ -1500,15 +1500,16 @@ namespace OpenPixel.UI
 
                         Section("APPEARANCE", paneX, ref py, contentTheme);
                         // The card has to measure every row it actually draws.
+                        float segNoSubH = Math.Max(38.0f, 36.0f * UiScale);
                         float surfaceH = CardHeight(
-                            SegH, SliderH, SliderH, SliderH, SliderH, SliderH, SliderH, 38.0f, SegH, HairH,   // shape, notch size, open size, taskbar size, idle length, idle width, font, reset, motion
-                            22.0f, 64.0f, 82.0f,                           // Surface title, copy, theme pills
+                            segNoSubH, SliderH, SliderH, SliderH, SliderH, SliderH, SliderH, 38.0f, segNoSubH, HairH,   // shape, notch size, open size, taskbar size, idle length, idle width, font, reset, motion
+                            24.0f, 82.0f,                                  // Surface title, theme pills
                             SliderH, SegH,                                 // glass blur, accent palette
-                            24.0f, 48.0f, 78.0f,                           // Font title, copy, font pills
-                            SegH, HairH, SliderH);                         // card background, corners
+                            28.0f, 78.0f,                                  // Font title, font pills
+                            segNoSubH, HairH, SliderH);                    // card background, corners
                         Card(py, surfaceH, paneX, paneW, cardBg, hairline);
                         float cy = py + 14.0f;
-                        Segmented("Shape", "Floating pill or bezel cutout", paneX + 16, ref cy, paneW - 32,
+                        Segmented("Shape", "", paneX + 16, ref cy, paneW - 32,
                             new[] { "Island", "Notch" }, (int)s.Shape, "shape", contentTheme, idx =>
                             {
                                 s.Shape = (IslandShape)idx;
@@ -1578,7 +1579,7 @@ namespace OpenPixel.UI
                             MotionSpeed.Normal => 1,
                             _ => 2
                         };
-                        Segmented("Motion", "Fluid, balanced or lower-power movement", paneX + 16, ref cy, paneW - 32,
+                        Segmented("Motion", "", paneX + 16, ref cy, paneW - 32,
                             new[] { "Fluid", "Balanced", "Battery saver" }, motionIndex, "motionfeel", contentTheme,
                             idx =>
                             {
@@ -1594,14 +1595,7 @@ namespace OpenPixel.UI
 
                         // Exact 11 Surface Theme pills in 2 rows matching image_8
                         _renderer.DrawTextStr("Surface", new RectangleF(paneX + 16, cy, paneW - 32, 20), 11.4f, true, contentTheme.TextPrimary);
-                        cy += 22.0f;
-                        if (IsRowVisible(cy, 62.0f))
-                        {
-                            _renderer.DrawTextStr(
-                                "Glass bends and softly blurs what's behind the island; Graphite is a lighter black; Acrylic lets the desktop show through; Pure black is true OLED black. Ros\u00E9, Lavender, Peach, Sakura and Candy glass are soft themes.",
-                                new RectangleF(paneX + 16, cy, paneW - 32, 60), 9.2f, false, contentTheme.TextMuted, vAlign: StringAlignment.Near, noWrap: false);
-                        }
-                        cy += 64.0f;
+                        cy += 24.0f;
 
                         (string Label, SurfaceTheme Theme)[] allThemes =
                         {
@@ -1657,14 +1651,7 @@ namespace OpenPixel.UI
 
                         // Font selector (6 fonts: Geist default, Inter, Roboto, Noto Sans, Manrope, Nunito)
                         _renderer.DrawTextStr("Font", new RectangleF(paneX + 16, cy + 4, paneW - 32, 20), 11.4f, true, contentTheme.TextPrimary);
-                        cy += 24.0f;
-                        if (IsRowVisible(cy, 46.0f))
-                        {
-                            _renderer.DrawTextStr(
-                                "Typeface used for the island, taskbar, and Settings. Supports all meniq scripts with tabular numerals.",
-                                new RectangleF(paneX + 16, cy, paneW - 32, 44), 9.2f, false, contentTheme.TextMuted, vAlign: StringAlignment.Near, noWrap: false);
-                        }
-                        cy += 48.0f;
+                        cy += 28.0f;
                         var fontBox = new RectangleF(paneX + 16, cy, Math.Min(paneW - 32, 360.0f), 68.0f);
                         _renderer.FillRoundedRect(fontBox, 12, Color.FromArgb(20, 255, 255, 255));
                         _renderer.DrawRoundedRect(fontBox, 12, hairline, 1.0f);
@@ -1692,7 +1679,7 @@ namespace OpenPixel.UI
                             });
                         cy += 78.0f;
 
-                        Segmented("Card background", "Use album colors or a plain surface", paneX + 16, ref cy, paneW - 32,
+                        Segmented("Card background", "", paneX + 16, ref cy, paneW - 32,
                             new[] { "Album art", "Plain" }, (int)s.CardBackground, "cardbackground", contentTheme,
                             idx => { s.CardBackground = (CardBackgroundMode)idx; NotifyChanged(); });
                         Hairline(paneX + 16, cy, paneW - 32, hairline, contentTheme); cy += HairH;
@@ -1704,11 +1691,11 @@ namespace OpenPixel.UI
                         });
                         py += surfaceH + 20.0f;
 
-                        ToggleCard("Sync UI colors to playing audio", "Tints buttons, accents, and sub-colors to match your current song", paneX, ref py, paneW,
+                        ToggleCard("Sync UI colors to playing audio", "", paneX, ref py, paneW,
                             s.SyncThemeToAudioColor, "syncaudiocol", cardBg, hairline, contentTheme,
                             () => { s.SyncThemeToAudioColor = !s.SyncThemeToAudioColor; NotifyChanged(); });
 
-                        ToggleCard("Live Behind-Window Blur (Higher RAM/CPU)", "Captures open desktop windows behind glass (off uses zero-capture translucent wallpaper glass)", paneX, ref py, paneW,
+                        ToggleCard("Live Behind-Window Blur (Higher RAM/CPU)", "", paneX, ref py, paneW,
                             s.LiveBehindWindowBlur, "livebehindblur", cardBg, hairline, contentTheme,
                             () =>
                             {
@@ -1721,13 +1708,13 @@ namespace OpenPixel.UI
                             });
 
                         Section("MUSIC VISUALS", paneX, ref py, contentTheme);
-                        float visualsH = CardHeight(SegH, SegH);
+                        float visualsH = CardHeight(segNoSubH, segNoSubH);
                         Card(py, visualsH, paneX, paneW, cardBg, hairline);
                         cy = py + 14.0f;
-                        Segmented("Progress bar", "Scrub bar animation", paneX + 16, ref cy, paneW - 32,
+                        Segmented("Progress bar", "", paneX + 16, ref cy, paneW - 32,
                             new[] { "Wave", "Pixels", "Comet", "Shape", "Simple", "Hearts" }, (int)s.ProgressBar, "bar", contentTheme,
                             idx => { s.ProgressBar = (OpenPixel.Core.ProgressBarStyle)idx; NotifyChanged(); });
-                        Segmented("Visualizer", "Closed pill equaliser style", paneX + 16, ref cy, paneW - 32,
+                        Segmented("Visualizer", "", paneX + 16, ref cy, paneW - 32,
                             new[] { "Pixels", "Bars" }, (int)s.Visualizer, "viz", contentTheme,
                             idx => { s.Visualizer = (VisualizerStyle)idx; NotifyChanged(); });
                         py += visualsH + 20.0f;
@@ -1745,14 +1732,14 @@ namespace OpenPixel.UI
                         if (_islandSubTab == 4) goto case SettingsCategory.AiAgents;
 
                         Section("BEHAVIOR", paneX, ref py, contentTheme);
-                        ToggleCard("Auto-hide notch", "Stays in normal pill mode on your desktop and collapses to the slim idle line over maximized/fullscreen apps.", paneX, ref py, paneW,
+                        ToggleCard("Auto-hide notch", "", paneX, ref py, paneW,
                             s.NotchAutoHide, "notch_autohide", cardBg, hairline, contentTheme, () =>
                             {
                                 s.NotchAutoHide = !s.NotchAutoHide;
                                 s.SlimStripUnderMaximized = s.NotchAutoHide;
                                 NotifyChanged();
                             });
-                        ToggleCard("Reopen onto last-viewed tab", "On restores the tab you were last viewing; off always opens onto Music.", paneX, ref py, paneW,
+                        ToggleCard("Reopen onto last-viewed tab", "", paneX, ref py, paneW,
                             s.ReopenOnLastTab, "lasttab", cardBg, hairline, contentTheme, () =>
                             {
                                 s.ReopenOnLastTab = !s.ReopenOnLastTab;
@@ -1760,20 +1747,22 @@ namespace OpenPixel.UI
                             });
 
                         Section("PLACEMENT & IDLE DISPLAY", paneX, ref py, contentTheme);
-                        float placementH = CardHeight(SegH, SegH, SegH, ToggleRowH, SliderH, SliderH, ToggleRowH, ToggleRowH, ToggleRowH);
+                        float segNoSubI = Math.Max(38.0f, 36.0f * UiScale);
+                        float togNoSubI = Math.Max(36.0f, 34.0f * UiScale);
+                        float placementH = CardHeight(segNoSubI, segNoSubI, togNoSubI, SliderH, SliderH, togNoSubI, togNoSubI, togNoSubI, segNoSubI);
                         Card(py, placementH, paneX, paneW, cardBg, hairline);
                         float cy = py + 14.0f;
-                        Segmented("Edge", "Top centre or a side edge", paneX + 16, ref cy, paneW - 32,
+                        Segmented("Edge", "", paneX + 16, ref cy, paneW - 32,
                             new[] { "Top centre", "Left edge", "Right edge" }, (int)s.Edge, "edge", contentTheme,
                             idx => { s.Edge = (EdgePlacement)idx; NotifyChanged(); });
                         Screen[] allDisplays = Screen.AllScreens;
                         int dispCount = Math.Max(1, allDisplays.Length);
                         string[] dispLabels = new string[dispCount];
                         for (int di = 0; di < dispCount; ++di) dispLabels[di] = di == 0 ? "Primary" : $"Display {di + 1}";
-                        Segmented("Monitor", $"Display that hosts the island ({dispCount} detected)", paneX + 16, ref cy, paneW - 32,
+                        Segmented("Monitor", "", paneX + 16, ref cy, paneW - 32,
                             dispLabels, Math.Clamp(s.MonitorIndex, 0, dispCount - 1), "monitor", contentTheme,
                             idx => { s.MonitorIndex = idx; NotifyChanged(); });
-                        ToggleRow("Follow cursor across monitors", "Automatically moves the notch to whichever display your mouse is on", paneX + 16, ref cy, paneW - 32,
+                        ToggleRow("Follow cursor across monitors", "", paneX + 16, ref cy, paneW - 32,
                             s.FollowActiveMonitor, "followmon", contentTheme, () => { s.FollowActiveMonitor = !s.FollowActiveMonitor; NotifyChanged(); });
                         Slider("Hover open delay", $"{s.HoverOpenDelaySec:F2}s", paneX + 16, ref cy, paneW - 32,
                             s.HoverOpenDelaySec / 1.5f, "hoverdelay", contentTheme,
@@ -1781,13 +1770,13 @@ namespace OpenPixel.UI
                         Slider("Tab scroll speed", $"{s.TabScrollSpeed:F2}x", paneX + 16, ref cy, paneW - 32,
                             Math.Clamp((s.TabScrollSpeed - 0.25f) / 1.75f, 0.0f, 1.0f), "tabscrollspeed", contentTheme,
                             n => { s.TabScrollSpeed = Math.Clamp(MathF.Round((0.25f + n * 1.75f) * 20.0f) / 20.0f, 0.25f, 2.0f); NotifyChanged(); });
-                        ToggleRow("Show clock when idle", "Display the live time in the resting notch", paneX + 16, ref cy, paneW - 32,
+                        ToggleRow("Show clock when idle", "", paneX + 16, ref cy, paneW - 32,
                             s.ShowIdleClock, "idleclock", contentTheme,
                             () => { s.ShowIdleClock = !s.ShowIdleClock; NotifyChanged(); });
-                        ToggleRow("Show song title in the closed island", "Track name between cover and bars", paneX + 16, ref cy, paneW - 32,
+                        ToggleRow("Show song title in the closed island", "", paneX + 16, ref cy, paneW - 32,
                             s.ShowSongTitleInClosedPill, "songtitle", contentTheme,
                             () => { s.ShowSongTitleInClosedPill = !s.ShowSongTitleInClosedPill; NotifyChanged(); });
-                        ToggleRow("Show live lyrics on resting notch", "Always-On required · rises up smoothly with synced Spotify lyrics", paneX + 16, ref cy, paneW - 32,
+                        ToggleRow("Show live lyrics on resting notch", "", paneX + 16, ref cy, paneW - 32,
                             s.ShowLyricsOnRestingNotch, "restinglyrics", contentTheme,
                             () =>
                             {
@@ -1802,7 +1791,7 @@ namespace OpenPixel.UI
                         string normComp = NotchCompanionRenderer.NormalizeId(s.NotchCompanionId);
                         int compIdx = Array.FindIndex(NotchCompanionRenderer.Choices, c => c.Id == normComp);
                         if (compIdx < 0) compIdx = 1;
-                        Segmented("Notch companion", "Animated desk companion on the resting desktop notch (click to pet, 0% GPU when covered)",
+                        Segmented("Notch companion", "",
                             paneX + 16, ref cy, paneW - 32,
                             new[] { "Off", "Cat", "Dog", "Bunny", "Fox", "Bot" }, compIdx, "notchcompanion", contentTheme, idx =>
                             {
@@ -1812,28 +1801,28 @@ namespace OpenPixel.UI
                         py += placementH + 20.0f;
 
                         Section("SCREENSHOT & PRIVACY", paneX, ref py, contentTheme);
-                        ToggleCard("Lock notch open (Screenshot mode · Ctrl+Alt+P)", "Keeps the notch open without going to idling until turned off. Everything stays visible in screenshots, OBS, and Discord with Liquid Glass active.", paneX, ref py, paneW,
+                        ToggleCard("Lock notch open (Screenshot mode · Ctrl+Alt+P)", "", paneX, ref py, paneW,
                             s.ScreenshotModeBypass, "shotbypass", cardBg, hairline, contentTheme, () =>
                             {
                                 s.ScreenshotModeBypass = !s.ScreenshotModeBypass;
                                 WindowsSystemHooks.ApplyCaptureAffinityToOwnedWindows(_state);
                                 NotifyChanged();
                             });
-                        ToggleCard("Mockup music (green visualizer for screenshots)", "Shows Static Bloom with live animated visualizer & green glow, no audio", paneX, ref py, paneW,
+                        ToggleCard("Mockup music (green visualizer for screenshots)", "", paneX, ref py, paneW,
                             s.DemoMusicMockup, "demomusic", cardBg, hairline, contentTheme, () =>
                             {
                                 s.DemoMusicMockup = !s.DemoMusicMockup;
                                 WindowsSystemHooks.ApplyDemoMusicMockup(_state);
                                 NotifyChanged();
                             });
-                        ToggleCard("Hide from screenshots and recordings", "Optional privacy mode: hides meniq notch from screenshots, OBS, Snipping Tool & screen shares (off by default).", paneX, ref py, paneW,
+                        ToggleCard("Hide from screenshots and recordings", "", paneX, ref py, paneW,
                             s.HideFromScreenshots, "hideshots", cardBg, hairline, contentTheme, () =>
                             {
                                 s.HideFromScreenshots = !s.HideFromScreenshots;
                                 WindowsSystemHooks.ApplyCaptureAffinityToOwnedWindows(_state);
                                 NotifyChanged();
                             });
-                        ToggleCard("Also hide custom taskbar & widgets in screenshots", "Excludes bottom taskbar, desktop widgets & floating lyrics when Hide from screenshots is enabled.", paneX, ref py, paneW,
+                        ToggleCard("Also hide custom taskbar & widgets in screenshots", "", paneX, ref py, paneW,
                             s.HideTaskbarAndWidgetsInScreenshots, "hidetaskbarwidgets", cardBg, hairline, contentTheme, () =>
                             {
                                 s.HideTaskbarAndWidgetsInScreenshots = !s.HideTaskbarAndWidgetsInScreenshots;
@@ -2024,8 +2013,8 @@ namespace OpenPixel.UI
                         Section("DOWNLOADS & FILE SHELF", paneX, ref py, contentTheme);
                         FlatToggleRow(
                             "Auto-catch browser downloads in notch",
-                            "Watches your Downloads folder and pops completed files into the Shelf ready to drag (ignores .crdownload/.part temp files).",
-                            paneX, ref py, paneW, s.AutoCatchDownloads, "dl-autocatch", contentTheme, 64.0f, true,
+                            "",
+                            paneX, ref py, paneW, s.AutoCatchDownloads, "dl-autocatch", contentTheme, 42.0f, true,
                             () =>
                             {
                                 s.AutoCatchDownloads = !s.AutoCatchDownloads;
@@ -2035,8 +2024,8 @@ namespace OpenPixel.UI
 
                         FlatToggleRow(
                             "Auto-catch screenshots in notch",
-                            "Captures Win+Shift+S / PrintScreen images into %LOCALAPPDATA%\\meniq\\TempSnips as draggable Shelf cards (auto-cleaned on Clear).",
-                            paneX, ref py, paneW, s.AutoCatchScreenshots, "snip-autocatch", contentTheme, 64.0f, true,
+                            "",
+                            paneX, ref py, paneW, s.AutoCatchScreenshots, "snip-autocatch", contentTheme, 42.0f, true,
                             () =>
                             {
                                 s.AutoCatchScreenshots = !s.AutoCatchScreenshots;
@@ -2050,7 +2039,7 @@ namespace OpenPixel.UI
                             if (curIdx < 0) curIdx = 2; // default 6
                             Segmented(
                                 "Notch file limit (FIFO)",
-                                "When exceeded by new downloads, only the oldest caught download leaves the notch UI — real files stay safe on disk.",
+                                "",
                                 paneX, ref py, paneW, limitLabels, curIdx, "dl-fifo-limit", contentTheme, idx =>
                                 {
                                     s.NotchFileLimit = limits[idx];
@@ -2281,8 +2270,15 @@ namespace OpenPixel.UI
                             paneX, ref py, paneW, s.BottomTaskbarEnabled, "tb-master", contentTheme, 108.0f, true,
                             () =>
                             {
-                                s.BottomTaskbarEnabled = !s.BottomTaskbarEnabled;
+                                bool turningOn = !s.BottomTaskbarEnabled;
+                                s.BottomTaskbarEnabled = turningOn;
+                                if (turningOn)
+                                {
+                                    s.TaskbarAutoHideMode = TaskbarAutoHideMode.SmartIntellihide;
+                                    s.TaskbarAutoHideMaximized = true;
+                                }
                                 AuxiliaryWindows.UpdateBottomTaskbar(_state);
+                                AuxiliaryWindows.NotifyTaskbarAutoHideChanged();
                                 NotifyChanged();
                             });
 
@@ -2322,7 +2318,7 @@ namespace OpenPixel.UI
 
                         Segmented(
                             "Taskbar style",
-                            "Flush glass dock along the bottom edge or detached floating pill",
+                            "",
                             paneX, ref py, paneW,
                             new[] { "Docked Glass", "Floating Pill" },
                             (int)s.TaskbarDockStyle,
@@ -2349,7 +2345,7 @@ namespace OpenPixel.UI
 
                         Segmented(
                             "Taskbar auto-hide",
-                            "Always On, Smart overlap, or Always Auto-Hide",
+                            "",
                             paneX, ref py, paneW,
                             new[] { "Visible", "Smart", "Auto-Hide" },
                             (int)s.TaskbarAutoHideMode,
@@ -2408,7 +2404,7 @@ namespace OpenPixel.UI
                         int trayLimitIdx = s.TaskbarInlineTrayLimit == 0 ? 0 : (s.TaskbarInlineTrayLimit < 0 ? 1 : 2);
                         Segmented(
                             "Taskbar inline tray icons",
-                            "Keep mini-tray icons tucked cleanly inside the ^ drawer (None) or show pinned/up to 3 inline",
+                            "",
                             paneX, ref py, paneW,
                             new[] { "None", "Pinned", "Up to 3" },
                             trayLimitIdx,
@@ -2476,29 +2472,27 @@ namespace OpenPixel.UI
                     case SettingsCategory.Panels:
                     {
                         Section("NOTIFICATIONS, VOLUME & CLIPBOARD", paneX, ref py, contentTheme);
-                        ToggleCard("Notifications in the island", "New notifications appear in the island and stay in one list", paneX, ref py, paneW,
+                        ToggleCard("Notifications in the island", "", paneX, ref py, paneW,
                             s.NotificationsInIsland, "notifisland", cardBg, hairline, contentTheme,
                             () => { s.NotificationsInIsland = !s.NotificationsInIsland; WindowsNotificationInterceptor.SyncSuppression(s, _state); NotifyChanged(); });
-                        ToggleCard("Hide default Windows notification popups", "Route all Windows app alerts to meniq Alerts tab without Windows bottom-right banners", paneX, ref py, paneW,
+                        ToggleCard("Hide default Windows notification popups", "", paneX, ref py, paneW,
                             s.SuppressWindowsDefaultToasts, "notifsilent", cardBg, hairline, contentTheme,
                             () => { s.SuppressWindowsDefaultToasts = !s.SuppressWindowsDefaultToasts; WindowsNotificationInterceptor.SyncSuppression(s, _state); NotifyChanged(); });
-                        ToggleCard("Clock timestamps in notifications", "Show 14:32 instead of relative time", paneX, ref py, paneW,
+                        ToggleCard("Clock timestamps in notifications", "", paneX, ref py, paneW,
                             s.ClockTimestampsInNotifications, "timestamps", cardBg, hairline, contentTheme,
                             () => { s.ClockTimestampsInNotifications = !s.ClockTimestampsInNotifications; NotifyChanged(); });
-                        ToggleCard("Volume in the island", "Show volume level in the island popup", paneX, ref py, paneW,
+                        ToggleCard("Volume in the island", "", paneX, ref py, paneW,
                             s.VolumeInIsland, "volisland", cardBg, hairline, contentTheme,
                             () => { s.VolumeInIsland = !s.VolumeInIsland; NotifyChanged(); });
-                        ToggleCard("Clipboard history", "Remember what you copy so you can paste it again locally", paneX, ref py, paneW,
+                        ToggleCard("Clipboard history", "", paneX, ref py, paneW,
                             s.ClipboardHistoryEnabled, "cliphist", cardBg, hairline, contentTheme,
                             () => { s.ClipboardHistoryEnabled = !s.ClipboardHistoryEnabled; NotifyChanged(); });
 
                         py += 8.0f;
                         Section("EXCLUDED NOTIFICATION APPS", paneX, ref py, contentTheme);
                         s.ExcludedNotificationApps ??= new List<string>();
-                        if (IsRowVisible(py, 44.0f))
+                        if (IsRowVisible(py, 36.0f))
                         {
-                            _renderer.DrawTextStr("Block notifications from specific apps (e.g. Discord, Chrome, Slack)",
-                                new RectangleF(paneX, py + 8, paneW - 120, 20), 9.6f, false, contentTheme.TextMuted);
                             AccentButton("+ Add app", paneX + paneW - 108, py + 2, 108, contentTheme, () =>
                             {
                                 string app = TextPromptForm.Ask("Exclude notification app",
@@ -2514,7 +2508,7 @@ namespace OpenPixel.UI
                                 }
                             });
                         }
-                        py += 44.0f;
+                        py += 38.0f;
                         if (s.ExcludedNotificationApps.Count == 0)
                         {
                             if (IsRowVisible(py, 26.0f))
@@ -2561,7 +2555,7 @@ namespace OpenPixel.UI
                     case SettingsCategory.Calls:
                     {
                         Section("MICROPHONE", paneX, ref py, contentTheme);
-                        ToggleCard("Show active call indicator", "Shows live call timer and mic waveform in the resting top notch", paneX, ref py, paneW,
+                        ToggleCard("Show active call indicator", "", paneX, ref py, paneW,
                             s.ShowActiveCallIndicator, "showactivecall", cardBg, hairline, contentTheme,
                             () =>
                             {
@@ -2580,10 +2574,10 @@ namespace OpenPixel.UI
                                 IslandMainForm.ActiveInstance?.RequestGlassRefresh();
                                 NotifyChanged();
                             });
-                        ToggleCard("Global Ctrl+Alt+M mute notice", "Red microphone banner in the top notch", paneX, ref py, paneW,
+                        ToggleCard("Global Ctrl+Alt+M mute notice", "", paneX, ref py, paneW,
                             s.ShowGlobalMuteNotice, "micnotice", cardBg, hairline, contentTheme,
                             () => { s.ShowGlobalMuteNotice = !s.ShowGlobalMuteNotice; NotifyChanged(); });
-                        ToggleCard("Top voice waveform bar", "Smooth curved voice line along the top of the notch when speaking", paneX, ref py, paneW,
+                        ToggleCard("Top voice waveform bar", "", paneX, ref py, paneW,
                             s.ShowVoiceWaveBar, "voicewavebar", cardBg, hairline, contentTheme,
                             () => { s.ShowVoiceWaveBar = !s.ShowVoiceWaveBar; NotifyChanged(); });
                         break;
@@ -2592,7 +2586,7 @@ namespace OpenPixel.UI
                     case SettingsCategory.Streaming:
                     {
                         Section("CHAT & CAPTURE", paneX, ref py, contentTheme);
-                        ToggleCard("Movable stream chat drawer", "Live Twitch and YouTube chat overlay", paneX, ref py, paneW,
+                        ToggleCard("Movable stream chat drawer", "", paneX, ref py, paneW,
                             s.StreamChatEnabled, "streamchat", cardBg, hairline, contentTheme, () =>
                             {
                                 s.StreamChatEnabled = !s.StreamChatEnabled;
@@ -2601,7 +2595,7 @@ namespace OpenPixel.UI
                                 ConfigManager.SaveAtomic(_state);
                                 NotifyChanged();
                             });
-                        ToggleCard("OBS recording pill", "Live recording timer while OBS records", paneX, ref py, paneW,
+                        ToggleCard("OBS recording pill", "", paneX, ref py, paneW,
                             s.ShowObsRecPill, "obspill", cardBg, hairline, contentTheme,
                             () => { s.ShowObsRecPill = !s.ShowObsRecPill; NotifyChanged(); });
                         if (_state.ActiveSettingsCat == SettingsCategory.Island && _islandSubTab == 3)
@@ -2615,21 +2609,21 @@ namespace OpenPixel.UI
                     case SettingsCategory.Gaming:
                     {
                         Section("FULLSCREEN GAME OVERLAY", paneX, ref py, contentTheme);
-                        ToggleCard("Hide notch while gaming", "Automatically hides the notch and stops animation loops during fullscreen/borderless games (restores on Alt+Tab).", paneX, ref py, paneW,
+                        ToggleCard("Hide notch while gaming", "", paneX, ref py, paneW,
                             s.HideNotchWhileGaming, "hidegaming", cardBg, hairline, contentTheme, () =>
                             {
                                 s.HideNotchWhileGaming = !s.HideNotchWhileGaming;
                                 WindowsSystemHooks.RequestUiWake();
                                 NotifyChanged();
                             });
-                        ToggleCard("Hide notch in all fullscreen apps", "Also hides the notch during YouTube fullscreen, VLC, or fullscreen browsers.", paneX, ref py, paneW,
+                        ToggleCard("Hide notch in all fullscreen apps", "", paneX, ref py, paneW,
                             s.HideNotchInAllFullscreenApps, "hideallfs", cardBg, hairline, contentTheme, () =>
                             {
                                 s.HideNotchInAllFullscreenApps = !s.HideNotchInAllFullscreenApps;
                                 WindowsSystemHooks.RequestUiWake();
                                 NotifyChanged();
                             });
-                        ToggleCard("Enable game overlay", "Off hides meniq completely in fullscreen games", paneX, ref py, paneW,
+                        ToggleCard("Enable game overlay", "", paneX, ref py, paneW,
                             s.GameOverlayMasterEnabled, "overlay", cardBg, hairline, contentTheme, () =>
                             {
                                 s.GameOverlayMasterEnabled = !s.GameOverlayMasterEnabled;
@@ -2638,10 +2632,12 @@ namespace OpenPixel.UI
                                 NotifyChanged();
                             });
 
-                        float modeH = CardHeight(SegH, HairH, ToggleRowH);
+                        float segNoSubG = Math.Max(38.0f, 36.0f * UiScale);
+                        float togNoSubG = Math.Max(36.0f, 34.0f * UiScale);
+                        float modeH = CardHeight(segNoSubG, HairH, togNoSubG);
                         Card(py, modeH, paneX, paneW, cardBg, hairline);
                         float cy = py + 14.0f;
-                        Segmented("Mode", "Hide, slim telemetry strip, or normal", paneX + 16, ref cy, paneW - 32,
+                        Segmented("Mode", "", paneX + 16, ref cy, paneW - 32,
                             new[] { "Off / Hide", "Slim strip", "Normal" }, (int)s.GameOverlayMode, "overlaymode", contentTheme, idx =>
                             {
                                 s.GameOverlayMode = (GameOverlayMode)idx;
@@ -2649,7 +2645,7 @@ namespace OpenPixel.UI
                                 NotifyChanged();
                             });
                         Hairline(paneX + 16, cy, paneW - 32, hairline, contentTheme); cy += HairH;
-                        ToggleRow("Strip background", "Disable for lightweight numbers only", paneX + 16, ref cy, paneW - 32,
+                        ToggleRow("Strip background", "", paneX + 16, ref cy, paneW - 32,
                             s.GameStripShowBackground, "stripbg", contentTheme,
                             () => { s.GameStripShowBackground = !s.GameStripShowBackground; NotifyChanged(); });
                         py += modeH + 20.0f;
@@ -2659,14 +2655,11 @@ namespace OpenPixel.UI
                     case SettingsCategory.AiAgents:
                     {
                         Section("CODING AGENT MONITOR", paneX, ref py, contentTheme);
-                        float agentH = CardHeight(26.0f, 50.0f, 42.0f);
+                        float agentH = CardHeight(30.0f, 42.0f);
                         Card(py, agentH, paneX, paneW, cardBg, hairline);
                         float cy = py + 14.0f;
                         _renderer.DrawTextStr("Claude Code, Codex, Antigravity, Hermes, OpenClaw & Free Buff", new RectangleF(paneX + 16, cy, paneW - 32, 22), 11.5f, true, contentTheme.TextPrimary);
-                        cy += 26.0f;
-                        _renderer.DrawTextStr("Connected via NotchAI \u00B7 Monitors local CLI agents and the loopback API.\nNotifies you when an agent finishes or needs input.",
-                            new RectangleF(paneX + 16, cy, paneW - 32, 42), 10.5f, false, contentTheme.TextMuted, noWrap: false);
-                        cy += 50.0f;
+                        cy += 30.0f;
                         AccentButton("Simulate AI alert", paneX + 16, cy, 180, contentTheme, () =>
                         {
                             WindowsSystemHooks.UpsertAgentSession(_state, "NotchAI", "Task ready for review", "Needs input", 94, true, true);
@@ -4212,7 +4205,8 @@ namespace OpenPixel.UI
         private void ToggleCard(string title, string sub, float x, ref float y, float w, bool value, string key,
             Color bg, Color border, ThemeSpec theme, Action onToggle)
         {
-            float cardH = 56.0f + (UiScale - 1.0f) * 44.0f;
+            bool hasSub = !string.IsNullOrWhiteSpace(sub);
+            float cardH = hasSub ? (56.0f + (UiScale - 1.0f) * 44.0f) : Math.Max(40.0f, 38.0f * UiScale);
             float stepH = cardH + 4.0f;
             if (!IsRowVisible(y, stepH)) { y += stepH; return; }
             var card = new RectangleF(x, y, w, cardH);
@@ -4221,9 +4215,11 @@ namespace OpenPixel.UI
                 _renderer.FillRoundedRect(card, 10, Color.FromArgb((int)(10 * hover), 255, 255, 255));
             _renderer.DrawLine(x, y + cardH, x + w, y + cardH, Color.FromArgb(20, 255, 255, 255), 1.0f);
             float titleH = Math.Max(22.0f, 20.0f * UiScale);
+            float titleY = hasSub ? y + 8 : y + (cardH - titleH) * 0.5f;
             float subTop = y + 8.0f + titleH + 1.0f;
-            _renderer.DrawTextStr(title, new RectangleF(x + 4, y + 8, w - 82, titleH), 11.5f, true, theme.TextPrimary);
-            _renderer.DrawTextStr(sub, new RectangleF(x + 4, subTop, w - 82, Math.Max(18.0f, cardH - (subTop - y) - 6.0f)), 9.6f, false, theme.TextMuted, noWrap: false);
+            _renderer.DrawTextStr(title, new RectangleF(x + 4, titleY, w - 82, titleH), 11.5f, true, theme.TextPrimary);
+            if (hasSub)
+                _renderer.DrawTextStr(sub, new RectangleF(x + 4, subTop, w - 82, Math.Max(18.0f, cardH - (subTop - y) - 6.0f)), 9.6f, false, theme.TextMuted, noWrap: false);
             DrawSwitch(x + w - 58, y + (cardH - 24.0f) * 0.5f, 52, 24, GetToggle(key, value), hover, theme);
             if (ControlVisible(card))
             {

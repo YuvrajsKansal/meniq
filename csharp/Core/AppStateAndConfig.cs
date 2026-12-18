@@ -254,8 +254,8 @@ namespace OpenPixel.Core
         public float TaskbarSizePercent { get; set; } = 100.0f;
         public bool TaskbarMultiMonitor { get; set; } = false;
         public bool TaskbarPerScreenApps { get; set; } = true;
-        public bool TaskbarAutoHideMaximized { get; set; } = false; // OFF by default: always show
-        public TaskbarAutoHideMode TaskbarAutoHideMode { get; set; } = TaskbarAutoHideMode.AlwaysVisible;
+        public bool TaskbarAutoHideMaximized { get; set; } = true; // Smart auto-hide by default when taskbar is enabled
+        public TaskbarAutoHideMode TaskbarAutoHideMode { get; set; } = TaskbarAutoHideMode.SmartIntellihide;
         public TaskbarDockStyle TaskbarDockStyle { get; set; } = TaskbarDockStyle.DockedGlassBar;
         public bool TaskbarShowUtilitySlot { get; set; } = true;
         public bool UseMeniqStartMenu { get; set; } = true;

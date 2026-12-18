@@ -364,8 +364,15 @@ namespace OpenPixel.UI
                     }),
                     ("hm-q-tb", s.BottomTaskbarEnabled ? "Taskbar: On" : "Taskbar: Off", s.BottomTaskbarEnabled, () =>
                     {
-                        s.BottomTaskbarEnabled = !s.BottomTaskbarEnabled;
+                        bool turningOn = !s.BottomTaskbarEnabled;
+                        s.BottomTaskbarEnabled = turningOn;
+                        if (turningOn)
+                        {
+                            s.TaskbarAutoHideMode = TaskbarAutoHideMode.SmartIntellihide;
+                            s.TaskbarAutoHideMaximized = true;
+                        }
                         AuxiliaryWindows.UpdateBottomTaskbar(_state);
+                        AuxiliaryWindows.NotifyTaskbarAutoHideChanged();
                         NotifyChanged();
                     }),
                     ("hm-q-wed", _state.WidgetsEditMode ? "Done Editing" : "Edit Widgets", _state.WidgetsEditMode, () =>
