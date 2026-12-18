@@ -4236,16 +4236,19 @@ namespace OpenPixel.UI
         private void ToggleRow(string title, string sub, float x, ref float y, float w, bool value, string key,
             ThemeSpec theme, Action onToggle)
         {
-            float rowH = ToggleRowH;
+            bool hasSub = !string.IsNullOrWhiteSpace(sub);
+            float rowH = hasSub ? ToggleRowH : Math.Max(36.0f, 34.0f * UiScale);
             if (!IsRowVisible(y, rowH)) { y += rowH; return; }
             var row = new RectangleF(x, y, w, rowH);
             float hover = GetHover($"trow-{key}", _renderer.IsHovered(row, _mouseX, _mouseY));
             if (hover > 0.01f)
                 _renderer.FillRoundedRect(new RectangleF(row.X - 6, row.Y - 2, row.Width + 12, row.Height), 9, Color.FromArgb((int)(10 * hover), 255, 255, 255));
             float titleH = Math.Max(20.0f, 19.0f * UiScale);
+            float titleY = hasSub ? y + 3 : y + (rowH - titleH) * 0.5f;
             float subTop = y + 3.0f + titleH;
-            _renderer.DrawTextStr(title, new RectangleF(x, y + 3, w - 70, titleH), 11.4f, true, theme.TextPrimary);
-            _renderer.DrawTextStr(sub, new RectangleF(x, subTop, w - 70, Math.Max(18.0f, rowH - (subTop - y) - 2.0f)), 9.4f, false, theme.TextMuted, vAlign: StringAlignment.Near, noWrap: false);
+            _renderer.DrawTextStr(title, new RectangleF(x, titleY, w - 70, titleH), 11.4f, true, theme.TextPrimary);
+            if (hasSub)
+                _renderer.DrawTextStr(sub, new RectangleF(x, subTop, w - 70, Math.Max(18.0f, rowH - (subTop - y) - 2.0f)), 9.4f, false, theme.TextMuted, vAlign: StringAlignment.Near, noWrap: false);
             DrawSwitch(x + w - 52, y + (rowH - 24.0f) * 0.5f, 52, 24, GetToggle(key, value), hover, theme);
             if (ControlVisible(row))
             {
@@ -4342,7 +4345,8 @@ namespace OpenPixel.UI
         private void Segmented(string label, string sub, float x, ref float y, float w, string[] items, int activeIdx, string key,
             ThemeSpec theme, Action<int> onSelect)
         {
-            float segRowH = SegH;
+            bool hasSub = !string.IsNullOrWhiteSpace(sub);
+            float segRowH = hasSub ? SegH : Math.Max(38.0f, 36.0f * UiScale);
             if (!IsRowVisible(y, segRowH)) { y += segRowH; return; }
             float segW = items.Length >= 5
                 ? Math.Clamp(w * 0.62f, 260.0f, Math.Max(260.0f, w - 148.0f))
@@ -4350,15 +4354,18 @@ namespace OpenPixel.UI
             float segL = x + w - segW;
             float leftTextW = Math.Max(110.0f, segL - x - 12.0f);
             float segTitleH = Math.Max(20.0f, 19.0f * UiScale);
-            _renderer.DrawTextStr(label, new RectangleF(x, y + 2, leftTextW, segTitleH), 11.2f, true, theme.TextPrimary);
-            _renderer.DrawTextStr(sub, new RectangleF(x, y + 2 + segTitleH, leftTextW, Math.Max(18.0f, segRowH - segTitleH - 4.0f)), 8.8f, false, theme.TextFaint, vAlign: StringAlignment.Near, noWrap: false);
+            float titleY = hasSub ? y + 2 : y + (segRowH - segTitleH) * 0.5f;
+            float trackY = hasSub ? y + 2 : y + (segRowH - 28.0f) * 0.5f;
+            _renderer.DrawTextStr(label, new RectangleF(x, titleY, leftTextW, segTitleH), 11.2f, true, theme.TextPrimary);
+            if (hasSub)
+                _renderer.DrawTextStr(sub, new RectangleF(x, y + 2 + segTitleH, leftTextW, Math.Max(18.0f, segRowH - segTitleH - 4.0f)), 8.8f, false, theme.TextFaint, vAlign: StringAlignment.Near, noWrap: false);
             float pad = 3.0f;
             float innerW = segW - pad * 2.0f;
             float gap = 3.0f;
             float btnW = (innerW - (items.Length - 1) * gap) / items.Length;
 
             // Encased capsule track matching the Settings segmented pills
-            var trackRect = new RectangleF(segL, y + 2, segW, 28);
+            var trackRect = new RectangleF(segL, trackY, segW, 28);
             _renderer.FillRoundedRect(trackRect, 14, theme.IsLight ? Color.FromArgb(14, 12, 12, 14) : Color.FromArgb(255, 20, 20, 22));
             _renderer.DrawRoundedRect(trackRect, 14, theme.IsLight ? Color.FromArgb(24, 12, 12, 14) : Color.FromArgb(24, 255, 255, 255), 1.0f);
 
@@ -4366,13 +4373,13 @@ namespace OpenPixel.UI
             if (activeIdx >= 0)
             {
                 float pillX = segL + pad + Math.Clamp(anim, 0.0f, items.Length - 1) * (btnW + gap);
-                _renderer.FillRoundedRect(new RectangleF(pillX, y + 5, btnW, 22), 11, theme.TextPrimary);
+                _renderer.FillRoundedRect(new RectangleF(pillX, trackY + 3, btnW, 22), 11, theme.TextPrimary);
             }
 
             for (int i = 0; i < items.Length; ++i)
             {
                 float bx = segL + pad + i * (btnW + gap);
-                var rect = new RectangleF(bx, y + 5, btnW, 22);
+                var rect = new RectangleF(bx, trackY + 3, btnW, 22);
                 bool act = i == activeIdx;
                 float hov = GetHover($"seg-{key}-{i}", _renderer.IsHovered(rect, _mouseX, _mouseY) && !act);
                 if (!act && hov > 0.01f)
@@ -4389,7 +4396,7 @@ namespace OpenPixel.UI
                     });
                 }
             }
-            y += SegH;
+            y += segRowH;
         }
 
         private void AccentButton(string label, float x, float y, float w, ThemeSpec theme, Action onClick)

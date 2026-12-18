@@ -828,7 +828,7 @@ namespace OpenPixel.UI
 
             // Top quick action row
             ToggleRow("Edit desktop layout (drag, snap & resize)",
-                _state.WidgetsEditMode ? "Drag any widget with magnetic snap; click again when finished." : "Enable handles on desktop widgets. Normal cursors stay active when Off.",
+                "",
                 paneX, ref py, paneW, _state.WidgetsEditMode, "ws-editmode", theme, () =>
                 {
                     AuxiliaryWindows.SetWidgetsEditMode(_state, !_state.WidgetsEditMode);
@@ -836,7 +836,7 @@ namespace OpenPixel.UI
                 });
 
             ToggleRow("Per-wallpaper widget layouts",
-                "Automatically remember a separate widget layout when switching wallpapers.",
+                "",
                 paneX, ref py, paneW, s.PerWallpaperWidgetLayouts, "ws-perwall", theme, () =>
                 {
                     s.PerWallpaperWidgetLayouts = !s.PerWallpaperWidgetLayouts;
@@ -938,7 +938,7 @@ namespace OpenPixel.UI
                 py += 38.0f;
 
                 // Surface Style Mode: 0=Glass, 1=Obsidian, 2=Minimal Frost, 3=Borderless
-                Segmented("Surface style", "Card glass, solid fill, or borderless ink", paneX, ref py, paneW,
+                Segmented("Surface style", "", paneX, ref py, paneW,
                     new[] { "Glass", "Obsidian", "Light", "Borderless" }, Math.Clamp(selectedWidget.StyleMode, 0, 3), "ws-style", theme, idx =>
                     {
                         selectedWidget.StyleMode = idx;
@@ -1000,7 +1000,7 @@ namespace OpenPixel.UI
                 if (selectedWidget.WidgetType == WidgetType.DayClock || selectedWidget.WidgetType == WidgetType.CustomTile || selectedWidget.WidgetType == WidgetType.MinimalClock)
                 {
                     int alignIdx = selectedWidget.CustomAlign == "center" ? 1 : (selectedWidget.CustomAlign == "right" ? 2 : 0);
-                    Segmented("Text alignment", "Anchor left, center, or right", paneX, ref py, paneW,
+                    Segmented("Text alignment", "", paneX, ref py, paneW,
                         new[] { "Left", "Center", "Right" }, alignIdx, "ws-align", theme, idx =>
                         {
                             selectedWidget.CustomAlign = idx == 1 ? "center" : (idx == 2 ? "right" : "left");
