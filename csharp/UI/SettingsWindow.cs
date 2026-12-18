@@ -1410,14 +1410,15 @@ namespace OpenPixel.UI
 
                 bool searchActive = !string.IsNullOrWhiteSpace(query);
                 bool appearancePage = !searchActive && _state.ActiveSettingsCat == SettingsCategory.Appearance;
-                if (appearancePage)
-                    RenderAppearancePreview(paneX, Math.Max(160.0f, paneW - 48.0f), 54.0f, islandTheme, s);
 
                 var (_, titleLabel, _) = Array.Find(Categories, c => c.Cat == EffectiveRailCategory(_state.ActiveSettingsCat));
-                float titleTop = appearancePage ? 208.0f : 54.0f;
-                float viewTop = appearancePage ? 282.0f : ViewTop;
-                _renderer.DrawTextStr(searchActive ? "SEARCH RESULTS" : "SETTINGS", new RectangleF(paneX, titleTop - fadeOffset, 240, 14), 8.2f, false, Color.FromArgb(255, 116, 116, 122), mono: true);
-                _renderer.DrawTextStr(searchActive ? $"\"{query}\"" : (titleLabel ?? "Settings"), new RectangleF(paneX, titleTop + 16 - fadeOffset, 420, 36), 22.0f, true, Color.FromArgb(255, 245, 245, 247));
+                float viewTop = appearancePage ? 50.0f : ViewTop;
+                if (!appearancePage)
+                {
+                    float titleTop = 54.0f;
+                    _renderer.DrawTextStr(searchActive ? "SEARCH RESULTS" : "SETTINGS", new RectangleF(paneX, titleTop - fadeOffset, 240, 14), 8.2f, false, Color.FromArgb(255, 116, 116, 122), mono: true);
+                    _renderer.DrawTextStr(searchActive ? $"\"{query}\"" : (titleLabel ?? "Settings"), new RectangleF(paneX, titleTop + 16 - fadeOffset, 420, 36), 22.0f, true, Color.FromArgb(255, 245, 245, 247));
+                }
 
                 float viewBottom = LH - ViewBottomPad;
                 float viewH = Math.Max(40.0f, viewBottom - viewTop);
@@ -1428,6 +1429,18 @@ namespace OpenPixel.UI
                 float py = viewTop - _scrollShown + fadeOffset;
                 _viewTop = viewTop;
                 _viewBottom = viewBottom;
+                if (appearancePage)
+                {
+                    if (IsRowVisible(py + 4.0f, 142.0f))
+                        RenderAppearancePreview(paneX, Math.Max(160.0f, paneW - 48.0f), py + 4.0f, islandTheme, s);
+                    py += 154.0f;
+                    if (IsRowVisible(py, 58.0f))
+                    {
+                        _renderer.DrawTextStr("SETTINGS", new RectangleF(paneX, py, 240, 14), 8.2f, false, Color.FromArgb(255, 116, 116, 122), mono: true);
+                        _renderer.DrawTextStr(titleLabel ?? "Appearance", new RectangleF(paneX, py + 16, 420, 36), 22.0f, true, Color.FromArgb(255, 245, 245, 247));
+                    }
+                    py += 68.0f;
+                }
                 _langAnchorRect = RectangleF.Empty;
                 _wheelRect = RectangleF.Empty;
                 _valBarRect = RectangleF.Empty;
@@ -3231,17 +3244,17 @@ namespace OpenPixel.UI
                 _renderer.DrawLucideIcon("skip-back", controlsX, controlsY, 13.5f, theme.TextMuted, 1.7f);
                 _renderer.DrawLucideIcon(isPlayingNow ? "pause" : "play", controlsX + 28, controlsY, 18.0f, theme.TextPrimary, 1.9f);
                 _renderer.DrawLucideIcon("skip-forward", controlsX + 54, controlsY, 13.5f, theme.TextMuted, 1.7f);
-                _renderer.AddHitRegion("preview-media-previous", prevR, () =>
+                if (ControlVisible(prevR)) _renderer.AddHitRegion("preview-media-previous", prevR, () =>
                 {
                     if (_state.Media.HasSession) WindowsSystemHooks.MediaPreviousTrack(_state);
                     else { _previewTrackIdx = (_previewTrackIdx + _previewTracks.Length - 1) % _previewTracks.Length; _previewProgress = 0.12f; RequestRender(); }
                 });
-                _renderer.AddHitRegion("preview-media-toggle", playR, () =>
+                if (ControlVisible(playR)) _renderer.AddHitRegion("preview-media-toggle", playR, () =>
                 {
                     if (_state.Media.HasSession) WindowsSystemHooks.MediaTogglePlayPause(_state);
                     else { _previewPlaying = !_previewPlaying; RequestRender(); }
                 });
-                _renderer.AddHitRegion("preview-media-next", nextR, () =>
+                if (ControlVisible(nextR)) _renderer.AddHitRegion("preview-media-next", nextR, () =>
                 {
                     if (_state.Media.HasSession) WindowsSystemHooks.MediaNextTrack(_state);
                     else { _previewTrackIdx = (_previewTrackIdx + 1) % _previewTracks.Length; _previewProgress = 0.08f; RequestRender(); }
@@ -3270,7 +3283,8 @@ namespace OpenPixel.UI
                     }
                 }
                 _renderer.FillCircle(progressX + fillW, progressY + 1.5f, 3.5f, Color.White);
-                _renderer.AddHitRegion("preview-media-seek", new RectangleF(progressX, progressY - 8.0f, progressW, 19.0f), null, norm =>
+                var seekRect = new RectangleF(progressX, progressY - 8.0f, progressW, 19.0f);
+                if (ControlVisible(seekRect)) _renderer.AddHitRegion("preview-media-seek", seekRect, null, norm =>
                 {
                     if (_state.Media.HasSession && _state.Media.DurationSec > 0.1)
                         WindowsSystemHooks.SeekMediaPosition(_state, norm * _state.Media.DurationSec);
@@ -3292,14 +3306,13 @@ namespace OpenPixel.UI
 
             _renderer.DrawTextStr("Resting", restBtn, 9.5f, _previewResting, _previewResting ? Color.FromArgb(255, 11, 11, 12) : Color.FromArgb(205, 239, 237, 232), hAlign: StringAlignment.Center);
             _renderer.DrawTextStr("Open", openBtn, 9.5f, !_previewResting, !_previewResting ? Color.FromArgb(255, 11, 11, 12) : Color.FromArgb(205, 239, 237, 232), hAlign: StringAlignment.Center);
-            _renderer.AddHitRegion("appearance-preview-resting", restBtn, () => { _previewResting = true; RequestRender(); });
-            _renderer.AddHitRegion("appearance-preview-open", openBtn, () => { _previewResting = false; RequestRender(); });
+            if (ControlVisible(restBtn)) _renderer.AddHitRegion("appearance-preview-resting", restBtn, () => { _previewResting = true; RequestRender(); });
+            if (ControlVisible(openBtn)) _renderer.AddHitRegion("appearance-preview-open", openBtn, () => { _previewResting = false; RequestRender(); });
         }
 
         private void AccentPalette(float x, ref float y, float w, ThemeSpec theme, int selectedArgb, Action<int> onSelect)
         {
-            _renderer.DrawTextStr("Accent", new RectangleF(x, y + 2, 160, 20), 11.5f, true, theme.TextPrimary);
-            _renderer.DrawTextStr("Highlight color across the island", new RectangleF(x, y + 20, 180, 14), 9.0f, false, theme.TextFaint);
+            _renderer.DrawTextStr("Accent", new RectangleF(x, y + (SegH - 20.0f) * 0.5f - 4.0f, 160, 20), 11.5f, true, theme.TextPrimary);
 
             float left = x + 190.0f;
             var themeChip = new RectangleF(left, y + 4, 38, 24);
