@@ -5924,6 +5924,9 @@ namespace OpenPixel.UI
         private readonly List<(RectangleF Rect, StartAppEntry Entry)> _tileHits = new();
         private string _searchQuery = "";
         private bool _querySelectedAll = false;
+        private bool _searchFocused = true;
+        private long _caretBlinkStartMs;
+        private bool _lastCaretVisible = true;
         private string _calcResult = "";
         private string _calcCopiedFlash = "";
         private float _scrollY = 0.0f;
@@ -6823,6 +6826,9 @@ namespace OpenPixel.UI
             IsSearchMode = searchMode;
             _searchQuery = "";
             _querySelectedAll = false;
+            _searchFocused = true;
+            _caretBlinkStartMs = Environment.TickCount64;
+            _lastCaretVisible = true;
             _calcResult = "";
             _calcCopiedFlash = "";
             _scrollY = 0.0f;
@@ -6888,6 +6894,13 @@ namespace OpenPixel.UI
             _lastMs = now;
 
             bool moved = OpenProgress < 1.0f;
+            bool caretVisible = _searchFocused && !_querySelectedAll && !_powerMenuOpen && !_contextMenuOpen &&
+                                (((now - _caretBlinkStartMs) / 530L) % 2L == 0L);
+            if (caretVisible != _lastCaretVisible)
+            {
+                _lastCaretVisible = caretVisible;
+                moved = true;
+            }
             foreach (KeyValuePair<string, float> pair in _hoverTarget)
             {
                 _hover.TryGetValue(pair.Key, out float current);
@@ -7038,22 +7051,42 @@ namespace OpenPixel.UI
 
             // Top Windows 11 Search Pill
             var searchBox = new RectangleF(28, offsetY + 22, logW - 56, 38);
+            bool searchHov = _renderer.IsHovered(searchBox, _mouseX, _mouseY);
+            float sHovAnim = Hover("sm-searchbox", searchHov);
             _renderer.FillRoundedRect(searchBox, 19, _querySelectedAll && !string.IsNullOrEmpty(_searchQuery)
                 ? Color.FromArgb(52, theme.Accent.R, theme.Accent.G, theme.Accent.B)
-                : Color.FromArgb(theme.IsLight ? 18 : 26, theme.IsLight ? 0 : 255, theme.IsLight ? 0 : 255, theme.IsLight ? 0 : 255));
-            _renderer.DrawRoundedRect(searchBox, 19, Color.FromArgb(theme.IsLight ? 36 : 44, theme.IsLight ? 0 : 255, theme.IsLight ? 0 : 255, theme.IsLight ? 0 : 255), 1.0f);
+                : Color.FromArgb((theme.IsLight ? 18 : 26) + (int)(10 * sHovAnim), theme.IsLight ? 0 : 255, theme.IsLight ? 0 : 255, theme.IsLight ? 0 : 255));
+            Color searchBorder = _searchFocused && !_powerMenuOpen && !_contextMenuOpen
+                ? Color.FromArgb(theme.IsLight ? 120 : 145, theme.Accent.R, theme.Accent.G, theme.Accent.B)
+                : Color.FromArgb(theme.IsLight ? 36 : 44, theme.IsLight ? 0 : 255, theme.IsLight ? 0 : 255, theme.IsLight ? 0 : 255);
+            _renderer.DrawRoundedRect(searchBox, 19, searchBorder, _searchFocused && !_powerMenuOpen && !_contextMenuOpen ? 1.2f : 1.0f);
             _renderer.DrawLucideIcon("search", searchBox.X + 20, searchBox.Y + 19, 14.5f, fx.TextMuted);
 
             bool hasQuery = !string.IsNullOrEmpty(_searchQuery);
             string searchPlaceholder = "Search apps, settings and files";
-            _renderer.DrawTextStr(hasQuery ? _searchQuery + "|" : searchPlaceholder,
-                new RectangleF(searchBox.X + 40, searchBox.Y + 7, searchBox.Width - 76, 24),
+            var searchTextRect = new RectangleF(searchBox.X + 40, searchBox.Y + 7, searchBox.Width - 76, 24);
+            _renderer.DrawTextStr(hasQuery ? _searchQuery : searchPlaceholder,
+                searchTextRect,
                 10.6f, false, hasQuery ? fx.TextPrimary : fx.TextMuted);
+
+            bool showCaret = _searchFocused && !_querySelectedAll && !_powerMenuOpen && !_contextMenuOpen &&
+                             (((Environment.TickCount64 - _caretBlinkStartMs) / 530L) % 2L == 0L);
+            if (showCaret)
+            {
+                float caretX = hasQuery
+                    ? _renderer.MeasureTextEndX(_searchQuery, searchTextRect, 10.6f, false) + 1.5f
+                    : searchTextRect.X;
+                caretX = Math.Min(searchTextRect.Right - 1.0f, caretX);
+                _renderer.DrawLine(caretX, searchTextRect.Y + 4.0f, caretX, searchTextRect.Bottom - 4.0f, fx.TextPrimary, 1.4f);
+            }
 
             _renderer.AddHitRegion("sm-searchbox", searchBox, () =>
             {
                 _powerMenuOpen = false;
                 _querySelectedAll = false;
+                _searchFocused = true;
+                _caretBlinkStartMs = Environment.TickCount64;
+                _lastCaretVisible = true;
                 ForceForegroundFocus();
             });
 
@@ -7064,7 +7097,16 @@ namespace OpenPixel.UI
                 if (cHov > 0.01f)
                     _renderer.FillRoundedRect(clrBtn, 14, Color.FromArgb((int)(28 * cHov), 255, 255, 255));
                 _renderer.DrawLucideIcon("x", clrBtn.X + 14, clrBtn.Y + 14, 12, fx.TextMuted);
-                _renderer.AddHitRegion("sm-clr", clrBtn, () => { _searchQuery = ""; _querySelectedAll = false; ApplyFilter(); RenderNow(); });
+                _renderer.AddHitRegion("sm-clr", clrBtn, () =>
+                {
+                    _searchQuery = "";
+                    _querySelectedAll = false;
+                    _searchFocused = true;
+                    _caretBlinkStartMs = Environment.TickCount64;
+                    _lastCaretVisible = true;
+                    ApplyFilter();
+                    RenderNow();
+                });
             }
 
             _tileHits.Clear();
@@ -7692,6 +7734,9 @@ namespace OpenPixel.UI
                 {
                     _searchQuery = "";
                     _querySelectedAll = false;
+                    _searchFocused = true;
+                    _caretBlinkStartMs = Environment.TickCount64;
+                    _lastCaretVisible = true;
                     ApplyFilter();
                     RenderNow();
                 }
@@ -7719,6 +7764,9 @@ namespace OpenPixel.UI
                         _searchQuery = _querySelectedAll ? paste : (_searchQuery + paste);
                         if (_searchQuery.Length > 48) _searchQuery = _searchQuery.Substring(0, 48);
                         _querySelectedAll = false;
+                        _searchFocused = true;
+                        _caretBlinkStartMs = Environment.TickCount64;
+                        _lastCaretVisible = true;
                         ApplyFilter();
                         RenderNow();
                     }
@@ -7732,6 +7780,9 @@ namespace OpenPixel.UI
                 if (_querySelectedAll || _searchQuery.Length <= 1) _searchQuery = "";
                 else _searchQuery = _searchQuery.Substring(0, _searchQuery.Length - 1);
                 _querySelectedAll = false;
+                _searchFocused = true;
+                _caretBlinkStartMs = Environment.TickCount64;
+                _lastCaretVisible = true;
                 ApplyFilter();
                 RenderNow();
                 e.Handled = true;
@@ -7784,6 +7835,9 @@ namespace OpenPixel.UI
             {
                 if (_querySelectedAll) { _searchQuery = ""; _querySelectedAll = false; }
                 _searchQuery += e.KeyChar;
+                _searchFocused = true;
+                _caretBlinkStartMs = Environment.TickCount64;
+                _lastCaretVisible = true;
                 ApplyFilter();
                 RenderNow();
             }
@@ -7806,6 +7860,7 @@ namespace OpenPixel.UI
             if (!string.Equals(hit, _lastHoverHitKey, StringComparison.Ordinal))
             {
                 _lastHoverHitKey = hit;
+                Cursor = string.Equals(hit, "sm-searchbox", StringComparison.Ordinal) ? Cursors.IBeam : Cursors.Default;
                 RenderNow();
             }
         }
