@@ -2462,8 +2462,35 @@ drawRuler();
   }
   let mode = '', maxTouches = 0, t0Ms = 0, lastTapMs = 0, moved = 0;
   let lastPt = null, lastMid = null, lastDist = 0, s0Mid = null;
+  let lastMid3 = null, altTabActive = false, altTabAccumX = 0, altTabTimer = 0;
   let velX = 0, velY = 0, rafId = 0;
   let moveBufX = 0, moveBufY = 0, moveScheduled = false;
+
+  function centroid(touches) {
+    let sx = 0, sy = 0;
+    const len = touches.length;
+    for (let i = 0; i < len; i++) { sx += touches[i].clientX; sy += touches[i].clientY; }
+    return len ? { x: sx / len, y: sy / len } : null;
+  }
+  function stopAltTabKeepalive() {
+    if (altTabTimer) { clearInterval(altTabTimer); altTabTimer = 0; }
+  }
+  function startAltTabKeepalive() {
+    if (altTabTimer) return;
+    altTabTimer = setInterval(() => {
+      if (altTabActive) sendPad('app_switch_keepalive');
+      else stopAltTabKeepalive();
+    }, 2000);
+  }
+  function finishAltTab() {
+    stopAltTabKeepalive();
+    if (altTabActive) {
+      altTabActive = false;
+      sendPad('app_switch_end');
+    }
+    altTabAccumX = 0;
+    lastMid3 = null;
+  }
 
   function placeHalo(el, cx, cy, show) {
     if (!el) return;
@@ -2528,9 +2555,16 @@ drawRuler();
       setGestureBadge('SCROLL');
       velX = 0; velY = 0;
     } else if (n >= 3) {
-      mode = 'swipe3'; t0Ms = performance.now(); moved = 0;
-      s0Mid = mid(e.touches[0], e.touches[1]);
-      setGestureBadge('3F SWIPE');
+      if (mode === 'drag1') sendPad('drag_end');
+      if (mode !== 'swipe3') {
+        mode = 'swipe3'; t0Ms = performance.now(); moved = 0;
+        altTabActive = false; altTabAccumX = 0;
+        s0Mid = centroid(e.touches);
+        lastMid3 = s0Mid;
+        setGestureBadge('3F SWIPE');
+      } else {
+        lastMid3 = centroid(e.touches);
+      }
     }
   }, { passive: false });
 
@@ -2568,6 +2602,37 @@ drawRuler();
         const outX = invertScroll ? -wheelX : wheelX;
         if (Math.abs(outY) >= 1 || Math.abs(outX) >= 1) sendPad('fscroll', outX, outY);
       }
+    } else if (e.touches.length >= 3 && mode === 'swipe3') {
+      const curMid = centroid(e.touches);
+      if (!curMid) return;
+      if (!s0Mid) s0Mid = curMid;
+      if (!lastMid3) lastMid3 = curMid;
+      const dx = curMid.x - lastMid3.x;
+      const dy = curMid.y - lastMid3.y;
+      lastMid3 = curMid;
+      moved += Math.hypot(dx, dy);
+      const totalDx = curMid.x - s0Mid.x;
+      const totalDy = curMid.y - s0Mid.y;
+      if (!altTabActive) {
+        if (Math.abs(totalDx) >= 16 && Math.abs(totalDx) >= Math.abs(totalDy) * 0.9) {
+          altTabActive = true;
+          const dir = totalDx > 0 ? 1 : -1;
+          const excess = totalDx - dir * 16;
+          const extraSteps = Math.trunc(excess / 38);
+          altTabAccumX = excess - extraSteps * 38;
+          setGestureBadge('ALT+TAB');
+          sendPad('app_switch_step', dir + extraSteps, 0);
+          startAltTabKeepalive();
+        }
+      } else {
+        altTabAccumX += dx;
+        const stepPx = 38;
+        const steps = Math.trunc(altTabAccumX / stepPx);
+        if (steps !== 0) {
+          altTabAccumX -= steps * stepPx;
+          sendPad('app_switch_step', steps, 0);
+        }
+      }
     }
   }, { passive: false });
 
@@ -2589,15 +2654,35 @@ drawRuler();
         if (e.changedTouches[0]) ripple(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
       } else if (mode === 'scroll2') {
         startInertia();
-      } else if (mode === 'swipe3' && s0Mid && e.changedTouches[0]) {
-        const dx = e.changedTouches[0].clientX - s0Mid.x;
-        const dy = e.changedTouches[0].clientY - s0Mid.y;
-        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) sendPad(dx > 0 ? 'app_next' : 'app_prev');
-        else if (dy < -45) sendPad('task_view');
+      } else if (mode === 'swipe3') {
+        if (altTabActive) {
+          finishAltTab();
+        } else if (s0Mid) {
+          const endPt = lastMid3 || (e.changedTouches[0] ? { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY } : null);
+          if (endPt) {
+            const dx = endPt.x - s0Mid.x;
+            const dy = endPt.y - s0Mid.y;
+            if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) sendPad(dx > 0 ? 'app_next' : 'app_prev');
+            else if (dy < -45) sendPad('task_view');
+          }
+        }
       }
-      mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null;
+      mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null;
     }
   }, { passive: false });
+
+  function resetPadTouch() {
+    placeHalo(halo1, 0, 0, false);
+    placeHalo(halo2, 0, 0, false);
+    setGestureBadge('CURSOR');
+    if (mode === 'drag1') sendPad('drag_end');
+    finishAltTab();
+    mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null;
+  }
+  pad.addEventListener('touchcancel', resetPadTouch);
+  window.addEventListener('pagehide', finishAltTab);
+  window.addEventListener('blur', finishAltTab);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) finishAltTab(); });
 })();
 
 /* Clipboard & Magnetic File Drop */

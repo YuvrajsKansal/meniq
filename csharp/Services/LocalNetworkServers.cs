@@ -1781,6 +1781,9 @@ namespace OpenPixel.Services
                     break;
                 case "app_next": SendKeyChord(new byte[] { 0x12, 0x09 }); break;
                 case "app_prev": SendKeyChord(new byte[] { 0x12, 0x10, 0x09 }); break;
+                case "app_switch_step": StepLiveAltTab(Math.Clamp(dx, -6, 6)); break;
+                case "app_switch_keepalive": KeepAliveLiveAltTab(); break;
+                case "app_switch_end": EndLiveAltTab(); break;
                 case "desk_left": SendKeyChord(new byte[] { 0x5B, 0x11, 0x25 }); break;
                 case "desk_right": SendKeyChord(new byte[] { 0x5B, 0x11, 0x27 }); break;
                 case "task_view": SendKeyChord(new byte[] { 0x5B, 0x09 }); break;
@@ -2291,6 +2294,7 @@ namespace OpenPixel.Services
         public static void Stop()
         {
             _running = false;
+            EndLiveAltTab();
             if (_networkAddressChangedHandler != null)
             {
                 try { NetworkChange.NetworkAddressChanged -= _networkAddressChangedHandler; } catch { }
@@ -2769,6 +2773,78 @@ namespace OpenPixel.Services
                 SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf<INPUT>());
             }
             catch { }
+        }
+
+        private static readonly object _altTabLock = new();
+        private static bool _altTabActive = false;
+        private static System.Threading.Timer? _altTabWatchdog;
+
+        private static INPUT MakeKeyInput(byte vk, uint extraFlags = 0)
+        {
+            ushort sc = (ushort)MapVirtualKeyW(vk, 0);
+            uint ext = (vk == 0x5B || vk == 0x5C || vk == 0x25 || vk == 0x27) ? KEYEVENTF_EXTENDEDKEY : 0u;
+            return new INPUT { type = INPUT_KEYBOARD, ki = new KEYBDINPUT { wVk = vk, wScan = sc, dwFlags = ext | extraFlags } };
+        }
+
+        private static void ResetAltTabWatchdogLocked()
+        {
+            _altTabWatchdog?.Dispose();
+            _altTabWatchdog = new System.Threading.Timer(_ => EndLiveAltTab(), null, 4500, System.Threading.Timeout.Infinite);
+        }
+
+        private static void StepLiveAltTab(int steps)
+        {
+            lock (_altTabLock)
+            {
+                try
+                {
+                    var list = new List<INPUT>(16);
+                    if (!_altTabActive)
+                    {
+                        _altTabActive = true;
+                        list.Add(MakeKeyInput(0x12));
+                        if (steps == 0) steps = 1;
+                    }
+                    int count = Math.Abs(steps);
+                    bool backward = steps < 0;
+                    for (int i = 0; i < count; ++i)
+                    {
+                        if (backward) list.Add(MakeKeyInput(0x10));
+                        list.Add(MakeKeyInput(0x09));
+                        list.Add(MakeKeyInput(0x09, KEYEVENTF_KEYUP));
+                        if (backward) list.Add(MakeKeyInput(0x10, KEYEVENTF_KEYUP));
+                    }
+                    if (list.Count > 0)
+                        SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf<INPUT>());
+                    ResetAltTabWatchdogLocked();
+                }
+                catch { }
+            }
+        }
+
+        private static void KeepAliveLiveAltTab()
+        {
+            lock (_altTabLock)
+            {
+                if (_altTabActive) ResetAltTabWatchdogLocked();
+            }
+        }
+
+        internal static void EndLiveAltTab()
+        {
+            lock (_altTabLock)
+            {
+                _altTabWatchdog?.Dispose();
+                _altTabWatchdog = null;
+                if (!_altTabActive) return;
+                _altTabActive = false;
+                try
+                {
+                    var up = new[] { MakeKeyInput(0x12, KEYEVENTF_KEYUP) };
+                    SendInput(1, up, Marshal.SizeOf<INPUT>());
+                }
+                catch { }
+            }
         }
 
         private static void SendMouseFlag(uint flags) => mouse_event(flags, 0, 0, 0, UIntPtr.Zero);
