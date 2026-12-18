@@ -2462,7 +2462,7 @@ drawRuler();
   }
   let mode = '', maxTouches = 0, t0Ms = 0, lastTapMs = 0, moved = 0;
   let lastPt = null, lastMid = null, lastDist = 0, s0Mid = null;
-  let lastMid3 = null, altTabActive = false, altTabAccumX = 0, altTabTimer = 0;
+  let lastMid3 = null, altTabActive = false, altTabAccumX = 0, altTabAccumY = 0, altTabTimer = 0;
   let velX = 0, velY = 0, rafId = 0;
   let moveBufX = 0, moveBufY = 0, moveScheduled = false;
 
@@ -2489,6 +2489,7 @@ drawRuler();
       sendPad('app_switch_end');
     }
     altTabAccumX = 0;
+    altTabAccumY = 0;
     lastMid3 = null;
   }
 
@@ -2558,7 +2559,7 @@ drawRuler();
       if (mode === 'drag1') sendPad('drag_end');
       if (mode !== 'swipe3') {
         mode = 'swipe3'; t0Ms = performance.now(); moved = 0;
-        altTabActive = false; altTabAccumX = 0;
+        altTabActive = false; altTabAccumX = 0; altTabAccumY = 0;
         s0Mid = centroid(e.touches);
         lastMid3 = s0Mid;
         setGestureBadge('3F SWIPE');
@@ -2620,17 +2621,27 @@ drawRuler();
           const excess = totalDx - dir * 16;
           const extraSteps = Math.trunc(excess / 38);
           altTabAccumX = excess - extraSteps * 38;
+          altTabAccumY = 0;
           setGestureBadge('ALT+TAB');
           sendPad('app_switch_step', dir + extraSteps, 0);
           startAltTabKeepalive();
         }
       } else {
         altTabAccumX += dx;
-        const stepPx = 38;
-        const steps = Math.trunc(altTabAccumX / stepPx);
-        if (steps !== 0) {
-          altTabAccumX -= steps * stepPx;
-          sendPad('app_switch_step', steps, 0);
+        altTabAccumY += dy;
+        const stepX = 38, stepY = 40;
+        const sx = Math.trunc(altTabAccumX / stepX);
+        const sy = Math.trunc(altTabAccumY / stepY);
+        if (sx !== 0 || sy !== 0) {
+          if (sx !== 0) {
+            altTabAccumX -= sx * stepX;
+            altTabAccumY = 0;
+          }
+          if (sy !== 0) {
+            altTabAccumY -= sy * stepY;
+            altTabAccumX = 0;
+          }
+          sendPad('app_switch_step', sx, sy);
         }
       }
     }

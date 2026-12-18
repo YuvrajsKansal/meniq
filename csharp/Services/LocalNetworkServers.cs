@@ -1781,7 +1781,7 @@ namespace OpenPixel.Services
                     break;
                 case "app_next": SendKeyChord(new byte[] { 0x12, 0x09 }); break;
                 case "app_prev": SendKeyChord(new byte[] { 0x12, 0x10, 0x09 }); break;
-                case "app_switch_step": StepLiveAltTab(Math.Clamp(dx, -6, 6)); break;
+                case "app_switch_step": StepLiveAltTab(Math.Clamp(dx, -6, 6), Math.Clamp(dy, -6, 6)); break;
                 case "app_switch_keepalive": KeepAliveLiveAltTab(); break;
                 case "app_switch_end": EndLiveAltTab(); break;
                 case "desk_left": SendKeyChord(new byte[] { 0x5B, 0x11, 0x25 }); break;
@@ -2782,7 +2782,7 @@ namespace OpenPixel.Services
         private static INPUT MakeKeyInput(byte vk, uint extraFlags = 0)
         {
             ushort sc = (ushort)MapVirtualKeyW(vk, 0);
-            uint ext = (vk == 0x5B || vk == 0x5C || vk == 0x25 || vk == 0x27) ? KEYEVENTF_EXTENDEDKEY : 0u;
+            uint ext = (vk == 0x5B || vk == 0x5C || vk == 0x25 || vk == 0x26 || vk == 0x27 || vk == 0x28) ? KEYEVENTF_EXTENDEDKEY : 0u;
             return new INPUT { type = INPUT_KEYBOARD, ki = new KEYBDINPUT { wVk = vk, wScan = sc, dwFlags = ext | extraFlags } };
         }
 
@@ -2792,27 +2792,34 @@ namespace OpenPixel.Services
             _altTabWatchdog = new System.Threading.Timer(_ => EndLiveAltTab(), null, 4500, System.Threading.Timeout.Infinite);
         }
 
-        private static void StepLiveAltTab(int steps)
+        private static void StepLiveAltTab(int stepsX, int stepsY = 0)
         {
             lock (_altTabLock)
             {
                 try
                 {
-                    var list = new List<INPUT>(16);
+                    var list = new List<INPUT>(20);
                     if (!_altTabActive)
                     {
                         _altTabActive = true;
                         list.Add(MakeKeyInput(0x12));
-                        if (steps == 0) steps = 1;
+                        if (stepsX == 0) stepsX = 1;
                     }
-                    int count = Math.Abs(steps);
-                    bool backward = steps < 0;
-                    for (int i = 0; i < count; ++i)
+                    int countX = Math.Abs(stepsX);
+                    bool backward = stepsX < 0;
+                    for (int i = 0; i < countX; ++i)
                     {
                         if (backward) list.Add(MakeKeyInput(0x10));
                         list.Add(MakeKeyInput(0x09));
                         list.Add(MakeKeyInput(0x09, KEYEVENTF_KEYUP));
                         if (backward) list.Add(MakeKeyInput(0x10, KEYEVENTF_KEYUP));
+                    }
+                    int countY = Math.Abs(stepsY);
+                    byte vkY = stepsY > 0 ? (byte)0x28 : (byte)0x26;
+                    for (int i = 0; i < countY; ++i)
+                    {
+                        list.Add(MakeKeyInput(vkY));
+                        list.Add(MakeKeyInput(vkY, KEYEVENTF_KEYUP));
                     }
                     if (list.Count > 0)
                         SendInput((uint)list.Count, list.ToArray(), Marshal.SizeOf<INPUT>());
