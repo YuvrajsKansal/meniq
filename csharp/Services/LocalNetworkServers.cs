@@ -2855,45 +2855,134 @@ namespace OpenPixel.Services
             }
         }
 
+        private static readonly object _desktopToggleLock = new();
+        private static List<IntPtr> _desktopMinimizedHwnds = new();
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+
+        private static bool IsExplorerTaskbarVisible()
+        {
+            uint selfPid = (uint)Environment.ProcessId;
+            IntPtr cur = IntPtr.Zero;
+            while ((cur = Win32Layered.FindWindowExW(IntPtr.Zero, cur, "Shell_TrayWnd", null)) != IntPtr.Zero)
+            {
+                Win32Layered.GetWindowThreadProcessId(cur, out uint pid);
+                if (pid != 0 && pid != selfPid && Win32Layered.IsWindowVisible(cur))
+                    return true;
+            }
+            return false;
+        }
+
+        private static void ToggleDesktopDirect()
+        {
+            lock (_desktopToggleLock)
+            {
+                int selfPid = Environment.ProcessId;
+                var visible = new List<IntPtr>(24);
+                try
+                {
+                    Win32Layered.EnumWindows((hwnd, _) =>
+                    {
+                        try
+                        {
+                            if (!Win32Layered.IsWindowVisible(hwnd) || IsIconic(hwnd) || WindowsSystemHooks.IsCloaked(hwnd))
+                                return true;
+                            long style = Win32Layered.GetWindowLongPtr(hwnd, -16).ToInt64();
+                            if ((style & 0x40000000L) != 0) return true; // WS_CHILD
+                            long ex = Win32Layered.GetWindowLongPtr(hwnd, -20).ToInt64();
+                            if ((ex & 0x80L) != 0 || (ex & 0x08000000L) != 0 || (ex & 0x20L) != 0)
+                                return true; // TOOLWINDOW | NOACTIVATE | TRANSPARENT
+                            Win32Layered.GetWindowThreadProcessId(hwnd, out uint pid);
+                            if (pid == 0 || (int)pid == selfPid) return true;
+                            var clsSb = new StringBuilder(64);
+                            Win32Layered.GetClassNameW(hwnd, clsSb, clsSb.Capacity);
+                            string cls = clsSb.ToString();
+                            if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" ||
+                                cls == "Shell_SecondaryTrayWnd" || cls == "DV2ControlHost" ||
+                                cls == "Windows.UI.Core.CoreWindow" ||
+                                cls == "TopLevelWindowForOverflowXamlIsland" ||
+                                cls == "ForegroundStaging")
+                                return true;
+                            if (!Win32Layered.GetWindowRect(hwnd, out var rc)) return true;
+                            if ((rc.right - rc.left) < 40 || (rc.bottom - rc.top) < 40) return true;
+                            visible.Add(hwnd);
+                        }
+                        catch { }
+                        return true;
+                    }, IntPtr.Zero);
+                }
+                catch { }
+
+                if (visible.Count > 0)
+                {
+                    _desktopMinimizedHwnds = visible;
+                    foreach (IntPtr h in visible)
+                    {
+                        try { ShowWindowAsync(h, 6); } catch { }
+                    }
+                }
+                else if (_desktopMinimizedHwnds.Count > 0)
+                {
+                    for (int i = _desktopMinimizedHwnds.Count - 1; i >= 0; --i)
+                    {
+                        IntPtr h = _desktopMinimizedHwnds[i];
+                        try
+                        {
+                            if (Win32Layered.IsWindow(h) && IsIconic(h))
+                                ShowWindowAsync(h, 9);
+                        }
+                        catch { }
+                    }
+                    _desktopMinimizedHwnds.Clear();
+                }
+            }
+        }
+
         internal static void ShowDesktopLive()
         {
-            bool ok = false;
-            try
+            if (IsExplorerTaskbarVisible())
             {
-                using var done = new ManualResetEventSlim(false);
-                var t = new Thread(() =>
+                bool ok = false;
+                try
                 {
-                    object shellObj = null;
-                    try
+                    using var done = new ManualResetEventSlim(false);
+                    var t = new Thread(() =>
                     {
-                        var shellType = Type.GetTypeFromProgID("Shell.Application");
-                        if (shellType != null)
+                        object shellObj = null;
+                        try
                         {
-                            shellObj = Activator.CreateInstance(shellType);
-                            if (shellObj != null)
+                            var shellType = Type.GetTypeFromProgID("Shell.Application");
+                            if (shellType != null)
                             {
-                                ((dynamic)shellObj).ToggleDesktop();
-                                ok = true;
+                                shellObj = Activator.CreateInstance(shellType);
+                                if (shellObj != null)
+                                {
+                                    ((dynamic)shellObj).ToggleDesktop();
+                                    ok = true;
+                                }
                             }
                         }
-                    }
-                    catch { }
-                    finally
-                    {
-                        if (shellObj != null) try { Marshal.FinalReleaseComObject(shellObj); } catch { }
-                        try { done.Set(); } catch { }
-                    }
-                });
-                t.IsBackground = true;
-                t.SetApartmentState(ApartmentState.STA);
-                t.Start();
-                done.Wait(350);
+                        catch { }
+                        finally
+                        {
+                            if (shellObj != null) try { Marshal.FinalReleaseComObject(shellObj); } catch { }
+                            try { done.Set(); } catch { }
+                        }
+                    });
+                    t.IsBackground = true;
+                    t.SetApartmentState(ApartmentState.STA);
+                    t.Start();
+                    done.Wait(350);
+                }
+                catch { }
+                if (ok) return;
             }
-            catch { }
-            if (!ok)
-            {
-                SendKeyChord(new byte[] { 0x5B, (byte)'D' });
-            }
+
+            ToggleDesktopDirect();
         }
 
         private static void SendMouseFlag(uint flags) => mouse_event(flags, 0, 0, 0, UIntPtr.Zero);

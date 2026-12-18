@@ -4527,10 +4527,7 @@ namespace OpenPixel.UI
         {
             try
             {
-                Win32Layered.keybd_event(0x5B, 0, 0, UIntPtr.Zero);
-                Win32Layered.keybd_event(0x44, 0, 0, UIntPtr.Zero);
-                Win32Layered.keybd_event(0x44, 0, 2, UIntPtr.Zero);
-                Win32Layered.keybd_event(0x5B, 0, 2, UIntPtr.Zero);
+                OpenPixel.Services.LocalNetworkServers.ShowDesktopLive();
             }
             catch { }
             BeginInvoke(new Action(async () =>

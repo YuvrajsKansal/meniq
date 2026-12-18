@@ -604,6 +604,27 @@ namespace OpenPixel.UI
                             _swallowedSearchVk = 0;
                             return (IntPtr)1;
                         }
+                        else if (isDown && kb.vkCode == (uint)Keys.D && !isInjected)
+                        {
+                            if (_swallowedSearchVk == kb.vkCode)
+                                return (IntPtr)1;
+                            bool winDown = _winKeyDownVk != 0
+                                        || (GetAsyncKeyState((int)VK_LWIN) & 0x8000) != 0
+                                        || (GetAsyncKeyState((int)VK_RWIN) & 0x8000) != 0;
+                            bool modOther = (GetAsyncKeyState((int)Keys.ControlKey) & 0x8000) != 0
+                                         || (GetAsyncKeyState((int)Keys.Menu) & 0x8000) != 0
+                                         || (GetAsyncKeyState((int)Keys.ShiftKey) & 0x8000) != 0;
+                            if (winDown && !modOther)
+                            {
+                                _winComboUsed = true;
+                                _swallowedSearchVk = kb.vkCode;
+                                keybd_event(0xFF, 0, 0, MeniqExtraInfo);
+                                keybd_event(0xFF, 0, KEYEVENTF_KEYUP, MeniqExtraInfo);
+                                System.Threading.Tasks.Task.Run(() => LocalNetworkServers.ShowDesktopLive());
+                                return (IntPtr)1;
+                            }
+                            if (_winKeyDownVk != 0) _winComboUsed = true;
+                        }
                         else if (isDown && (kb.vkCode == (uint)Keys.S || kb.vkCode == (uint)Keys.Q))
                         {
                             if (_swallowedSearchVk == kb.vkCode)
