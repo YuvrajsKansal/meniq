@@ -2625,6 +2625,8 @@ drawRuler();
           setGestureBadge('ALT+TAB');
           sendPad('app_switch_step', dir + extraSteps, 0);
           startAltTabKeepalive();
+        } else if (Math.abs(totalDy) >= 24 && Math.abs(totalDy) > Math.abs(totalDx)) {
+          setGestureBadge(totalDy > 0 ? 'DESKTOP' : 'TASK VIEW');
         }
       } else {
         altTabAccumX += dx;
@@ -2675,6 +2677,7 @@ drawRuler();
             const dy = endPt.y - s0Mid.y;
             if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) sendPad(dx > 0 ? 'app_next' : 'app_prev');
             else if (dy < -45) sendPad('task_view');
+            else if (dy > 45) sendPad('show_desktop');
           }
         }
       }

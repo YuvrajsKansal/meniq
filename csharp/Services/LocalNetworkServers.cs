@@ -1787,6 +1787,7 @@ namespace OpenPixel.Services
                 case "desk_left": SendKeyChord(new byte[] { 0x5B, 0x11, 0x25 }); break;
                 case "desk_right": SendKeyChord(new byte[] { 0x5B, 0x11, 0x27 }); break;
                 case "task_view": SendKeyChord(new byte[] { 0x5B, 0x09 }); break;
+                case "show_desktop": SendKeyChord(new byte[] { 0x5B, (byte)'D' }); break;
                 case "key":
                     ExecuteSpecialKey(text);
                     break;
