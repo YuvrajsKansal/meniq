@@ -3396,16 +3396,19 @@ namespace OpenPixel.UI
             Color titleCol = enabled ? Color.FromArgb(255, 245, 245, 247) : Color.FromArgb(255, 128, 128, 134);
             Color subCol = enabled ? Color.FromArgb(255, 152, 152, 158) : Color.FromArgb(255, 92, 92, 98);
 
+            bool hasSub = !string.IsNullOrWhiteSpace(sub);
             float textW = w - 74.0f;
             float titleH = Math.Max(20.0f, 19.0f * UiScale);
+            float titleY = hasSub ? y + 6 : y + (scaledRowH - titleH) * 0.5f;
             float subTop = y + 6.0f + titleH + 2.0f;
-            _renderer.DrawTextStr(title, new RectangleF(x + (enabled ? 0 : 8), y + 6, textW, titleH), 11.2f, true, titleCol);
-            _renderer.DrawTextStr(sub, new RectangleF(x + (enabled ? 0 : 8), subTop, textW, Math.Max(22.0f, scaledRowH - (subTop - y) - 6.0f)), 9.5f, false, subCol, noWrap: false);
+            _renderer.DrawTextStr(title, new RectangleF(x + (enabled ? 0 : 8), titleY, textW, titleH), 11.2f, true, titleCol);
+            if (hasSub)
+                _renderer.DrawTextStr(sub, new RectangleF(x + (enabled ? 0 : 8), subTop, textW, Math.Max(22.0f, scaledRowH - (subTop - y) - 6.0f)), 9.5f, false, subCol, noWrap: false);
 
             const float swW = 46.0f;
             const float swH = 26.0f;
             float swX = x + w - swW - (enabled ? 0 : 6);
-            float swY = y + Math.Min(20.0f, (scaledRowH - swH) * 0.42f);
+            float swY = hasSub ? y + Math.Min(20.0f, (scaledRowH - swH) * 0.42f) : y + (scaledRowH - swH) * 0.5f;
             DrawSwitch(swX, swY, swW, swH, GetToggle(key, value), hover, theme, enabled);
 
             if (enabled && ControlVisible(row))

@@ -414,7 +414,7 @@ namespace OpenPixel.UI
             Section("LOCAL IMAGE & VIDEO WALLPAPER STUDIO", paneX, ref py, theme);
 
             // Hero architectural Drag-and-Drop / Browse zone
-            const float dropH = 112.0f;
+            const float dropH = 72.0f;
             _dropZoneRect = new RectangleF(paneX, py, paneW, dropH);
             if (IsRowVisible(py, dropH))
             {
@@ -427,9 +427,7 @@ namespace OpenPixel.UI
 
                 _renderer.DrawLucideIcon("image", paneX + 34, py + dropH * 0.5f, 24.0f, _fileDragOver ? theme.Accent : theme.TextPrimary, 1.7f);
                 _renderer.DrawTextStr("Drop or Choose Any Image or Video Wallpaper",
-                    new RectangleF(paneX + 62, py + 20, paneW - 210, 24), 12.2f, true, theme.TextPrimary);
-                _renderer.DrawTextStr("Supports JPG, PNG, WebP, HEIC, BMP & hardware-decoded MP4, WebM, MKV, MOV loops.",
-                    new RectangleF(paneX + 62, py + 46, paneW - 210, 42), 9.4f, false, theme.TextMuted, vAlign: StringAlignment.Near, noWrap: false);
+                    new RectangleF(paneX + 62, py + (dropH - 24) * 0.5f, paneW - 210, 24), 12.0f, true, theme.TextPrimary);
 
                 var pickBtn = new RectangleF(paneX + paneW - 140, py + (dropH - 34) * 0.5f, 124, 34);
                 float btnHov = GetHover("wp-pick-any", _renderer.IsHovered(pickBtn, _mouseX, _mouseY));
@@ -455,7 +453,7 @@ namespace OpenPixel.UI
             // Fit mode + Video playback controls right under uploader
             int fitIdx = Array.FindIndex(WallpaperService.Fits, f => f.Equals(s.WallpaperFit, StringComparison.OrdinalIgnoreCase));
             if (fitIdx < 0) fitIdx = 0;
-            Segmented("Wallpaper fit", "Edge framing for images", paneX, ref py, paneW,
+            Segmented("Wallpaper fit", "", paneX, ref py, paneW,
                 new[] { "Fill", "Fit", "Span", "Center" }, Math.Clamp(fitIdx, 0, 3), "wpfit", theme, idx =>
                 {
                     WallpaperService.SetFit(_state, WallpaperService.Fits[idx]);
@@ -466,15 +464,15 @@ namespace OpenPixel.UI
             {
                 FlatToggleRow(
                     "Live video wallpaper active" + (string.IsNullOrWhiteSpace(s.LiveVideoWallpaperPath) ? "" : $" · {Path.GetFileName(s.LiveVideoWallpaperPath)}"),
-                    "Hardware-decoded loop behind icons. Auto-pauses when maximized or in games (0% GPU).",
-                    paneX, ref py, paneW, s.LiveVideoWallpaperEnabled, "wp-vid-on", theme, 58.0f, true, () =>
+                    "",
+                    paneX, ref py, paneW, s.LiveVideoWallpaperEnabled, "wp-vid-on", theme, 42.0f, true, () =>
                     {
                         s.LiveVideoWallpaperEnabled = !s.LiveVideoWallpaperEnabled;
                         AuxiliaryWindows.UpdateLiveVideoWallpaper(_state);
                         NotifyChanged();
                     });
                 float spd = Math.Clamp(s.LiveVideoPlaybackSpeed, 0.5f, 1.5f);
-                FlatSliderRow("Video playback speed", "Adjust live wallpaper loop pace", $"{spd:0.2}x",
+                FlatSliderRow("Video playback speed", "", $"{spd:0.2}x",
                     paneX, ref py, paneW, (spd - 0.5f) / 1.0f, "wp-vid-spd", theme, n =>
                     {
                         s.LiveVideoPlaybackSpeed = Math.Clamp(0.5f + n * 1.0f, 0.5f, 1.5f);
@@ -653,14 +651,13 @@ namespace OpenPixel.UI
             foreach (var tpl in templates)
             {
                 bool active = string.Equals(s.ActiveDesktopTemplateId, tpl.Id, StringComparison.OrdinalIgnoreCase);
-                const float rowH = 54.0f;
+                const float rowH = 42.0f;
                 if (IsRowVisible(py, rowH))
                 {
                     float textW = Math.Max(140.0f, paneW - 186.0f);
-                    _renderer.DrawTextStr($"{tpl.Name}  ·  {(tpl.IsBuiltIn ? "Built-in" : "Custom")}", new RectangleF(paneX, py + 4, textW, 20), 10.8f, true,
+                    _renderer.DrawTextStr($"{tpl.Name}  ·  {(tpl.IsBuiltIn ? "Built-in" : "Custom")}", new RectangleF(paneX, py + (rowH - 20) * 0.5f, textW, 20), 10.8f, true,
                         active ? theme.Accent : theme.TextPrimary);
-                    _renderer.DrawTextStr(tpl.Description ?? "", new RectangleF(paneX, py + 24, textW, 26), 9.0f, false, theme.TextMuted, noWrap: false);
-                    var expRect = new RectangleF(paneX + paneW - 172, py + 11, 74, 28);
+                    var expRect = new RectangleF(paneX + paneW - 172, py + (rowH - 28) * 0.5f, 74, 28);
                     _renderer.FillRoundedRect(expRect, 8.0f, Color.FromArgb(18, 255, 255, 255));
                     _renderer.DrawTextStr("Export", expRect, 9.2f, false, theme.TextMuted, hAlign: StringAlignment.Center);
                     if (ControlVisible(expRect))
@@ -672,7 +669,7 @@ namespace OpenPixel.UI
                             if (dlg.ShowDialog() == DialogResult.OK) DesktopTemplateService.ExportTemplateFile(capExp, dlg.FileName);
                         });
                     }
-                    var appRect = new RectangleF(paneX + paneW - 90, py + 11, 90, 28);
+                    var appRect = new RectangleF(paneX + paneW - 90, py + (rowH - 28) * 0.5f, 90, 28);
                     _renderer.FillRoundedRect(appRect, 8.0f, active ? theme.Accent : Color.FromArgb(28, 255, 255, 255));
                     _renderer.DrawTextStr(active ? "Active" : "Apply", appRect, 9.4f, true,
                         active ? ThemeSpec.AdaptiveInkForBackground(theme.Accent) : theme.TextPrimary, hAlign: StringAlignment.Center);
@@ -695,13 +692,12 @@ namespace OpenPixel.UI
                 foreach (var ot in onlineList)
                 {
                     bool act = string.Equals(s.ActiveDesktopTemplateId, ot.Id, StringComparison.OrdinalIgnoreCase);
-                    const float rowH = 48.0f;
+                    const float rowH = 38.0f;
                     if (IsRowVisible(py, rowH))
                     {
                         float textW = Math.Max(140.0f, paneW - 102.0f);
-                        _renderer.DrawTextStr($"{ot.Name}  ·  {ot.Category}", new RectangleF(paneX, py + 4, textW, 18), 10.4f, true, act ? theme.Accent : theme.TextPrimary);
-                        _renderer.DrawTextStr(ot.Tagline ?? "", new RectangleF(paneX, py + 23, textW, 20), 8.6f, false, theme.TextMuted);
-                        var appRect = new RectangleF(paneX + paneW - 90, py + 10, 90, 26);
+                        _renderer.DrawTextStr($"{ot.Name}  ·  {ot.Category}", new RectangleF(paneX, py + (rowH - 18) * 0.5f, textW, 18), 10.4f, true, act ? theme.Accent : theme.TextPrimary);
+                        var appRect = new RectangleF(paneX + paneW - 90, py + (rowH - 26) * 0.5f, 90, 26);
                         _renderer.FillRoundedRect(appRect, 8.0f, act ? theme.Accent : Color.FromArgb(26, 255, 255, 255));
                         _renderer.DrawTextStr(act ? "Active" : "Apply", appRect, 9.2f, true,
                             act ? ThemeSpec.AdaptiveInkForBackground(theme.Accent) : theme.TextPrimary, hAlign: StringAlignment.Center);
@@ -718,7 +714,7 @@ namespace OpenPixel.UI
 
             py += 8.0f;
             Section("LIVE WALLPAPER PERFORMANCE & COLORS", paneX, ref py, theme);
-            ToggleRow("Pause when maximized or fullscreen", "Drops to 0% GPU & ~0% CPU whenever any window covers desktop.", paneX, ref py, paneW,
+            ToggleRow("Pause when maximized or fullscreen", "", paneX, ref py, paneW,
                 s.LiveWallpaperPauseWhenCovered, "lw-pausecov", theme, () =>
                 {
                     s.LiveWallpaperPauseWhenCovered = !s.LiveWallpaperPauseWhenCovered;
@@ -726,9 +722,9 @@ namespace OpenPixel.UI
                     AuxiliaryWindows.WakeProceduralWallpaperIfNeeded();
                     NotifyChanged();
                 });
-            ToggleRow("Audio-reactive shader pulse", "Subtle low-frequency reaction synced to playing audio", paneX, ref py, paneW,
+            ToggleRow("Audio-reactive shader pulse", "", paneX, ref py, paneW,
                 s.LiveWallpaperAudioReactive, "lw-audioreact", theme, () => { s.LiveWallpaperAudioReactive = !s.LiveWallpaperAudioReactive; NotifyChanged(); });
-            ToggleRow("Mouse-reactive parallax", "Subtle cursor parallax on supported shaders", paneX, ref py, paneW,
+            ToggleRow("Mouse-reactive parallax", "", paneX, ref py, paneW,
                 s.LiveWallpaperMouseReactive, "lw-mousereact", theme, () => { s.LiveWallpaperMouseReactive = !s.LiveWallpaperMouseReactive; NotifyChanged(); });
             FlatSliderRow("Shader speed", null, $"{s.LiveShaderSpeed:0.2}x", paneX, ref py, paneW,
                 (Math.Clamp(s.LiveShaderSpeed, 0.25f, 2.0f) - 0.25f) / 1.75f, "lw-speed", theme, n =>
