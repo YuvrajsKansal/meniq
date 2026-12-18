@@ -2462,7 +2462,7 @@ drawRuler();
   }
   let mode = '', maxTouches = 0, t0Ms = 0, lastTapMs = 0, moved = 0;
   let lastPt = null, lastMid = null, lastDist = 0, s0Mid = null;
-  let lastMid3 = null, altTabActive = false, altTabAccumX = 0, altTabAccumY = 0, altTabTimer = 0;
+  let lastMid3 = null, altTabActive = false, altTabAccumX = 0, altTabAccumY = 0, altTabTimer = 0, swipe3ActionDone = false;
   let velX = 0, velY = 0, rafId = 0;
   let moveBufX = 0, moveBufY = 0, moveScheduled = false;
 
@@ -2559,7 +2559,7 @@ drawRuler();
       if (mode === 'drag1') sendPad('drag_end');
       if (mode !== 'swipe3') {
         mode = 'swipe3'; t0Ms = performance.now(); moved = 0;
-        altTabActive = false; altTabAccumX = 0; altTabAccumY = 0;
+        altTabActive = false; altTabAccumX = 0; altTabAccumY = 0; swipe3ActionDone = false;
         s0Mid = centroid(e.touches);
         lastMid3 = s0Mid;
         setGestureBadge('3F SWIPE');
@@ -2614,6 +2614,7 @@ drawRuler();
       moved += Math.hypot(dx, dy);
       const totalDx = curMid.x - s0Mid.x;
       const totalDy = curMid.y - s0Mid.y;
+      if (swipe3ActionDone) return;
       if (!altTabActive) {
         if (Math.abs(totalDx) >= 16 && Math.abs(totalDx) >= Math.abs(totalDy) * 0.9) {
           altTabActive = true;
@@ -2625,8 +2626,15 @@ drawRuler();
           setGestureBadge('ALT+TAB');
           sendPad('app_switch_step', dir + extraSteps, 0);
           startAltTabKeepalive();
-        } else if (Math.abs(totalDy) >= 24 && Math.abs(totalDy) > Math.abs(totalDx)) {
+        } else if (Math.abs(totalDy) >= 20 && Math.abs(totalDy) > Math.abs(totalDx)) {
           setGestureBadge(totalDy > 0 ? 'DESKTOP' : 'TASK VIEW');
+          if (totalDy >= 38) {
+            swipe3ActionDone = true;
+            sendPad('show_desktop');
+          } else if (totalDy <= -38) {
+            swipe3ActionDone = true;
+            sendPad('task_view');
+          }
         }
       } else {
         altTabAccumX += dx;
@@ -2670,18 +2678,18 @@ drawRuler();
       } else if (mode === 'swipe3') {
         if (altTabActive) {
           finishAltTab();
-        } else if (s0Mid) {
+        } else if (!swipe3ActionDone && s0Mid) {
           const endPt = lastMid3 || (e.changedTouches[0] ? { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY } : null);
           if (endPt) {
             const dx = endPt.x - s0Mid.x;
             const dy = endPt.y - s0Mid.y;
             if (Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)) sendPad(dx > 0 ? 'app_next' : 'app_prev');
-            else if (dy < -45) sendPad('task_view');
-            else if (dy > 45) sendPad('show_desktop');
+            else if (dy <= -20 && Math.abs(dy) > Math.abs(dx)) sendPad('task_view');
+            else if (dy >= 20 && Math.abs(dy) > Math.abs(dx)) sendPad('show_desktop');
           }
         }
       }
-      mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null;
+      mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null; swipe3ActionDone = false;
     }
   }, { passive: false });
 
@@ -2691,7 +2699,7 @@ drawRuler();
     setGestureBadge('CURSOR');
     if (mode === 'drag1') sendPad('drag_end');
     finishAltTab();
-    mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null;
+    mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null; swipe3ActionDone = false;
   }
   pad.addEventListener('touchcancel', resetPadTouch);
   window.addEventListener('pagehide', finishAltTab);

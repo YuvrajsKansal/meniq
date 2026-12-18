@@ -1787,7 +1787,7 @@ namespace OpenPixel.Services
                 case "desk_left": SendKeyChord(new byte[] { 0x5B, 0x11, 0x25 }); break;
                 case "desk_right": SendKeyChord(new byte[] { 0x5B, 0x11, 0x27 }); break;
                 case "task_view": SendKeyChord(new byte[] { 0x5B, 0x09 }); break;
-                case "show_desktop": SendKeyChord(new byte[] { 0x5B, (byte)'D' }); break;
+                case "show_desktop": ShowDesktopLive(); break;
                 case "key":
                     ExecuteSpecialKey(text);
                     break;
@@ -2128,7 +2128,7 @@ namespace OpenPixel.Services
             }
             if (k == "show_desktop")
             {
-                SendKeyChord(new byte[] { 0x5B, (byte)'D' });
+                ShowDesktopLive();
                 return true;
             }
             if (k == "task_view")
@@ -2852,6 +2852,47 @@ namespace OpenPixel.Services
                     SendInput(1, up, Marshal.SizeOf<INPUT>());
                 }
                 catch { }
+            }
+        }
+
+        internal static void ShowDesktopLive()
+        {
+            bool ok = false;
+            try
+            {
+                using var done = new ManualResetEventSlim(false);
+                var t = new Thread(() =>
+                {
+                    object shellObj = null;
+                    try
+                    {
+                        var shellType = Type.GetTypeFromProgID("Shell.Application");
+                        if (shellType != null)
+                        {
+                            shellObj = Activator.CreateInstance(shellType);
+                            if (shellObj != null)
+                            {
+                                ((dynamic)shellObj).ToggleDesktop();
+                                ok = true;
+                            }
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        if (shellObj != null) try { Marshal.FinalReleaseComObject(shellObj); } catch { }
+                        try { done.Set(); } catch { }
+                    }
+                });
+                t.IsBackground = true;
+                t.SetApartmentState(ApartmentState.STA);
+                t.Start();
+                done.Wait(350);
+            }
+            catch { }
+            if (!ok)
+            {
+                SendKeyChord(new byte[] { 0x5B, (byte)'D' });
             }
         }
 
