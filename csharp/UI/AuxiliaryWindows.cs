@@ -5488,11 +5488,9 @@ namespace OpenPixel.UI
                 try
                 {
                     IntPtr tid = IntPtr.Zero;
-                    if (!card.IsMinimized &&
-                        IsWindow(card.Hwnd) &&
+                    if (IsWindow(card.Hwnd) &&
                         Win32Layered.IsWindowVisible(card.Hwnd) &&
-                        !Win32Layered.IsIconic(card.Hwnd) &&
-                        !WindowsSystemHooks.IsCloaked(card.Hwnd) &&
+                        (card.IsMinimized || !WindowsSystemHooks.IsCloaked(card.Hwnd)) &&
                         DwmRegisterThumbnail(Handle, card.Hwnd, out tid) == 0 && tid != IntPtr.Zero)
                     {
                         try
