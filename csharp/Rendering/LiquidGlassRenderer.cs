@@ -1148,13 +1148,45 @@ namespace OpenPixel.Rendering
         public float MeasureTextEndX(string text, RectangleF rect, float fontSizeDip, bool bold = false, bool mono = false)
         {
             if (_g == null || string.IsNullOrEmpty(text)) return rect.X;
+            rect = new RectangleF(
+                SpringPresets.SnapDipToWholePixel(rect.X, _dpiScale),
+                SpringPresets.SnapDipToWholePixel(rect.Y, _dpiScale),
+                Math.Max(2.0f, SpringPresets.SnapDipToWholePixel(rect.Width, _dpiScale)),
+                Math.Max(2.0f, SpringPresets.SnapDipToWholePixel(rect.Height, _dpiScale)));
             Font font = ResolveMeasuredFont(fontSizeDip, bold, mono);
-            using var sf = new StringFormat(StringFormat.GenericTypographic)
+            using var sf = new StringFormat
             {
+                Alignment = StringAlignment.Near,
+                LineAlignment = StringAlignment.Center,
+                Trimming = StringTrimming.EllipsisCharacter,
                 FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces
             };
-            float w = _g.MeasureString(text, font, int.MaxValue, sf).Width;
-            return Math.Min(rect.Right - 2.0f, rect.X + w);
+            var prevPixelOffset = _g.PixelOffsetMode;
+            _g.PixelOffsetMode = PixelOffsetMode.Default;
+            try
+            {
+                sf.SetMeasurableCharacterRanges(new[] { new CharacterRange(text.Length - 1, 1) });
+                Region[] regions = _g.MeasureCharacterRanges(text, font, rect, sf);
+                if (regions != null && regions.Length > 0)
+                {
+                    try
+                    {
+                        float right = regions[0].GetBounds(_g).Right;
+                        if (right > rect.X)
+                            return Math.Min(rect.Right - 2.0f, right);
+                    }
+                    finally
+                    {
+                        foreach (var reg in regions) reg?.Dispose();
+                    }
+                }
+                float w = _g.MeasureString(text, font, int.MaxValue, sf).Width;
+                return Math.Min(rect.Right - 2.0f, rect.X + w);
+            }
+            finally
+            {
+                _g.PixelOffsetMode = prevPixelOffset;
+            }
         }
 
         public void DrawTextStr(

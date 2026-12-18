@@ -7074,8 +7074,8 @@ namespace OpenPixel.UI
             if (showCaret)
             {
                 float caretX = hasQuery
-                    ? _renderer.MeasureTextEndX(_searchQuery, searchTextRect, 10.6f, false) + 1.5f
-                    : searchTextRect.X;
+                    ? _renderer.MeasureTextEndX(_searchQuery, searchTextRect, 10.6f, false) + 2.0f
+                    : searchTextRect.X + 1.0f;
                 caretX = Math.Min(searchTextRect.Right - 1.0f, caretX);
                 _renderer.DrawLine(caretX, searchTextRect.Y + 4.0f, caretX, searchTextRect.Bottom - 4.0f, fx.TextPrimary, 1.4f);
             }
