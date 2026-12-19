@@ -1777,7 +1777,7 @@ namespace OpenPixel.Services
                     if (dx != 0) mouse_event(0x1000, 0, 0, Math.Clamp(dx, -720, 720), UIntPtr.Zero);
                     break;
                 case "pinch":
-                    if (dy != 0) SendCtrlWheel(Math.Clamp(dy, -240, 240));
+                    if (dy != 0) SendCtrlWheel(Math.Clamp(dy, -480, 480));
                     break;
                 case "app_next": SendKeyChord(new byte[] { 0x12, 0x09 }); break;
                 case "app_prev": SendKeyChord(new byte[] { 0x12, 0x10, 0x09 }); break;
@@ -1829,14 +1829,17 @@ namespace OpenPixel.Services
 
         private static void SendCtrlWheel(int delta)
         {
+            if (delta == 0) return;
             try
             {
                 ushort sc = (ushort)MapVirtualKeyW(0x11, 0);
-                var down = new INPUT[] { new INPUT { type = INPUT_KEYBOARD, ki = new KEYBDINPUT { wVk = 0x11, wScan = sc, dwFlags = 0 } } };
-                var up = new INPUT[] { new INPUT { type = INPUT_KEYBOARD, ki = new KEYBDINPUT { wVk = 0x11, wScan = sc, dwFlags = KEYEVENTF_KEYUP } } };
-                SendInput(1, down, Marshal.SizeOf<INPUT>());
-                mouse_event(0x0800, 0, 0, delta, UIntPtr.Zero);
-                SendInput(1, up, Marshal.SizeOf<INPUT>());
+                var inputs = new INPUT[]
+                {
+                    new INPUT { type = INPUT_KEYBOARD, ki = new KEYBDINPUT { wVk = 0x11, wScan = sc, dwFlags = 0 } },
+                    new INPUT { type = 0 /* INPUT_MOUSE */, mi = new MOUSEINPUT { mouseData = unchecked((uint)delta), dwFlags = 0x0800 /* MOUSEEVENTF_WHEEL */ } },
+                    new INPUT { type = INPUT_KEYBOARD, ki = new KEYBDINPUT { wVk = 0x11, wScan = sc, dwFlags = KEYEVENTF_KEYUP } }
+                };
+                SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
             }
             catch { }
         }
