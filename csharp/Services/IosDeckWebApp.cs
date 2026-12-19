@@ -2176,12 +2176,20 @@ async function api(url, opts) {
 async function act(cmd, val='', extra='') {
   try { await api('/ios/api/action?cmd=' + encodeURIComponent(cmd) + '&val=' + encodeURIComponent(val) + '&extra=' + encodeURIComponent(extra)); } catch {}
 }
+const EPHEMERAL_PAD_ACTS = new Set(['move', 'fscroll', 'scroll', 'pinch', 'app_switch_keepalive']);
 function sendPad(a, dx=0, dy=0, text='') {
-  const msg = { type: 'pad', a, dx: Math.round(dx), dy: Math.round(dy), text };
+  const isEphemeral = EPHEMERAL_PAD_ACTS.has(a);
   if (ws && ws.readyState === WebSocket.OPEN) {
+    if (isEphemeral && ws.bufferedAmount > 8192) return;
+    const msg = { type: 'pad', a, dx: Math.round(dx), dy: Math.round(dy), text };
     try { ws.send(JSON.stringify(msg)); return; } catch {}
   }
-  api('/ios/api/pad?a=' + encodeURIComponent(a) + '&dx=' + Math.round(dx) + '&dy=' + Math.round(dy) + '&text=' + encodeURIComponent(text)).catch(()=>{});
+  if (isEphemeral) return;
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, 600) : 0;
+  api('/ios/api/pad?a=' + encodeURIComponent(a) + '&dx=' + Math.round(dx) + '&dy=' + Math.round(dy) + '&text=' + encodeURIComponent(text), ctrl ? { signal: ctrl.signal } : undefined)
+    .catch(()=>{})
+    .finally(() => { if (timer) clearTimeout(timer); });
 }
 function switchTab(id, idx, btn) {
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
@@ -2741,6 +2749,10 @@ drawRuler();
     mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null; swipe3ActionDone = false;
     startMid2 = null; startDist2 = 0; startP0 = null; startP1 = null; twoFingerMode = ''; pinchAccum = 0;
   }
+  window.addEventListener('meniq-ws-reconnect', () => {
+    stopInertia();
+    moveBufX = 0; moveBufY = 0; velX = 0; velY = 0;
+  });
   pad.addEventListener('touchcancel', resetPadTouch);
   window.addEventListener('pagehide', finishAltTab);
   window.addEventListener('blur', finishAltTab);
@@ -3269,6 +3281,7 @@ function connectWs() {
       wsConnected = true;
       retryDelayMs = 0;
       updateConnPill();
+      try { window.dispatchEvent(new Event('meniq-ws-reconnect')); } catch {}
       try { sock.send(JSON.stringify({ type: 'ping', ts: Date.now() })); } catch {}
       pushPhoneBattery(sock);
     };
