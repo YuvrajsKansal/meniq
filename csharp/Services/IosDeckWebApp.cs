@@ -2462,7 +2462,7 @@ drawRuler();
   }
   let mode = '', maxTouches = 0, t0Ms = 0, lastTapMs = 0, moved = 0;
   let lastPt = null, lastMid = null, lastDist = 0, s0Mid = null;
-  let startMid2 = null, startDist2 = 0, twoFingerMode = '', pinchAccum = 0;
+  let startMid2 = null, startDist2 = 0, startP0 = null, startP1 = null, twoFingerMode = '', pinchAccum = 0;
   let lastMid3 = null, altTabActive = false, altTabAccumX = 0, altTabAccumY = 0, altTabTimer = 0, swipe3ActionDone = false;
   let velX = 0, velY = 0, rafId = 0;
   let moveBufX = 0, moveBufY = 0, moveScheduled = false;
@@ -2550,6 +2550,8 @@ drawRuler();
     } else if (n === 2) {
       if (mode === 'drag1') sendPad('drag_end');
       mode = 'scroll2'; t0Ms = performance.now(); moved = 0;
+      startP0 = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      startP1 = { x: e.touches[1].clientX, y: e.touches[1].clientY };
       startMid2 = mid(e.touches[0], e.touches[1]);
       lastMid = startMid2;
       startDist2 = dist(e.touches[0], e.touches[1]);
@@ -2600,12 +2602,19 @@ drawRuler();
         const totalDd = curDist - startDist2;
         const totalD = Math.abs(totalDd);
         const totalM = startMid2 ? Math.hypot(curMid.x - startMid2.x, curMid.y - startMid2.y) : 0;
-        if (totalD >= 12 && totalD >= totalM * 0.9) {
+        let cos = 0;
+        if (startP0 && startP1) {
+          const d0x = e.touches[0].clientX - startP0.x, d0y = e.touches[0].clientY - startP0.y;
+          const d1x = e.touches[1].clientX - startP1.x, d1y = e.touches[1].clientY - startP1.y;
+          const l0 = Math.hypot(d0x, d0y), l1 = Math.hypot(d1x, d1y);
+          if (l0 > 4 && l1 > 4) cos = (d0x * d1x + d0y * d1y) / (l0 * l1);
+        }
+        if (totalD >= 22 && totalD > totalM * 1.5 && cos < 0.2) {
           twoFingerMode = 'pinch';
           velX = 0; velY = 0;
           pinchAccum = totalDd;
           setGestureBadge('ZOOM');
-        } else if (totalM >= 14 && totalM > totalD * 1.15) {
+        } else if (totalM >= 10 && (cos >= 0.25 || totalM > totalD * 0.9)) {
           twoFingerMode = 'scroll';
           setGestureBadge('SCROLL');
         } else {
@@ -2618,7 +2627,7 @@ drawRuler();
       if (twoFingerMode === 'pinch') {
         setGestureBadge('ZOOM');
         velX = 0; velY = 0;
-        const stepPx = 18;
+        const stepPx = 22;
         const steps = Math.trunc(pinchAccum / stepPx);
         if (steps !== 0) {
           pinchAccum -= steps * stepPx;
@@ -2719,7 +2728,7 @@ drawRuler();
         }
       }
       mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null; swipe3ActionDone = false;
-      startMid2 = null; startDist2 = 0; twoFingerMode = ''; pinchAccum = 0;
+      startMid2 = null; startDist2 = 0; startP0 = null; startP1 = null; twoFingerMode = ''; pinchAccum = 0;
     }
   }, { passive: false });
 
@@ -2730,7 +2739,7 @@ drawRuler();
     if (mode === 'drag1') sendPad('drag_end');
     finishAltTab();
     mode = ''; maxTouches = 0; lastPt = null; lastMid = null; s0Mid = null; lastMid3 = null; swipe3ActionDone = false;
-    startMid2 = null; startDist2 = 0; twoFingerMode = ''; pinchAccum = 0;
+    startMid2 = null; startDist2 = 0; startP0 = null; startP1 = null; twoFingerMode = ''; pinchAccum = 0;
   }
   pad.addEventListener('touchcancel', resetPadTouch);
   window.addEventListener('pagehide', finishAltTab);
