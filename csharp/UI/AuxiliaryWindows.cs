@@ -1409,7 +1409,8 @@ namespace OpenPixel.UI
         private const float TopWavePad = 8.0f;
 
         private bool IsDockedStyle => _state?.Settings?.TaskbarDockStyle != TaskbarDockStyle.FloatingPill;
-        private int BottomMargin => IsDockedStyle ? 0 : 10;
+        private int BottomMargin => IsDockedStyle ? 0 : (int)MathF.Round(10.0f * _dockDpiScale);
+        private float _dockDpiScale = 1.0f;
 
         private const uint ABM_NEW = 0x00000000;
         private const uint ABM_REMOVE = 0x00000001;
@@ -2482,11 +2483,12 @@ namespace OpenPixel.UI
 
         private bool DoesAnyWindowOverlapDockZone(Rectangle mon)
         {
+            int dockZoneH = (int)MathF.Ceiling(BarHeight * Math.Max(0.72f, _tbScale)) + BottomMargin + 4;
             var dockZone = new Rectangle(
                 mon.Left + 8,
-                mon.Bottom - (BarHeight + BottomMargin + 4),
+                mon.Bottom - dockZoneH,
                 Math.Max(60, mon.Width - 16),
-                BarHeight + BottomMargin + 4);
+                dockZoneH);
             bool overlaps = false;
             int ownPid = Environment.ProcessId;
             try
@@ -2652,7 +2654,8 @@ namespace OpenPixel.UI
             }
             else if (_postClickHideLatch)
             {
-                bool cursorClear = pt.Y < mon.Bottom - (BarHeight + BottomMargin + 28);
+                int clearBand = (int)MathF.Ceiling(BarHeight * Math.Max(0.72f, _tbScale)) + BottomMargin + (int)MathF.Round(28.0f * _dockDpiScale);
+                bool cursorClear = pt.Y < mon.Bottom - clearBand;
                 bool elapsedAndPushed = (nowMs - _postClickLatchTimeMs) >= 600 && onTriggerEdge;
                 if (cursorClear || elapsedAndPushed)
                 {
@@ -3260,11 +3263,13 @@ namespace OpenPixel.UI
                 }
                 _parkedHidden = false;
 
+            Rectangle monitor = TargetMonitor().Bounds;
+            float dpiScale = DipMetrics.GetMonitorDpiScale(monitor);
+            _dockDpiScale = dpiScale;
             float tbSizePct = Math.Clamp(_state.Settings.TaskbarSizePercent <= 0.1f ? 100.0f : _state.Settings.TaskbarSizePercent, 70.0f, 135.0f);
-            float tbScale = Math.Clamp((tbSizePct / 100.0f) * 1.08f, 0.72f, 1.45f);
+            float tbScale = Math.Clamp((tbSizePct / 100.0f) * 1.08f * dpiScale, 0.72f, 4.2f);
             _tbScale = tbScale;
 
-            Rectangle monitor = TargetMonitor().Bounds;
             long nowTick = Environment.TickCount64;
             int maxLogicalW = (int)MathF.Floor((monitor.Width - 16) / tbScale);
             _cachedTray = TrayIcons.SnapshotEntries();

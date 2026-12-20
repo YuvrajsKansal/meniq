@@ -460,21 +460,23 @@ namespace OpenPixel
                             }
                         }
                     }
-                    IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, Width, out float il, out float it, out float iw, out float ih, out _);
+                    float dpi = Math.Max(1.0f, _islandDpiScale);
+                    IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, DipCanvasW, out float il, out float it, out float iw, out float ih, out _);
                     bool inZone;
                     if (iw > 1.0f)
                     {
-                        int hitL = Bounds.Left + (int)(il - 8.0f);
-                        int hitR = Bounds.Left + (int)(il + iw + 8.0f);
+                        int hitL = Bounds.Left + (int)((il - 8.0f) * dpi);
+                        int hitR = Bounds.Left + (int)((il + iw + 8.0f) * dpi);
                         int hitT = Bounds.Top;
-                        int hitB = Bounds.Top + (int)Math.Max(it + ih + 10.0f, 16.0f);
+                        int hitB = Bounds.Top + (int)Math.Max((it + ih + 10.0f) * dpi, 16.0f * dpi);
                         inZone = cur.X >= hitL && cur.X <= hitR && cur.Y >= hitT && cur.Y <= hitB;
                     }
                     else
                     {
                         // Idle line hidden (IdleNotchLengthPercent == 0): reveal when mouse touches very top-center of monitor
                         int cx = Bounds.Left + Width / 2;
-                        inZone = cur.X >= cx - 88 && cur.X <= cx + 88 && cur.Y >= Bounds.Top && cur.Y <= Bounds.Top + 10;
+                        int half = (int)(88.0f * dpi);
+                        inZone = cur.X >= cx - half && cur.X <= cx + half && cur.Y >= Bounds.Top && cur.Y <= Bounds.Top + (int)(10.0f * dpi);
                     }
                     if (inZone)
                     {
@@ -493,11 +495,12 @@ namespace OpenPixel
                 else if (_state.PointerInsideIsland && !_state.Settings.ScreenshotModeBypass && Visible)
                 {
                     Point cur = Cursor.Position;
-                    IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, Width, out float il, out float it, out float iw, out float ih, out _);
-                    int expL = Bounds.Left + (int)(il - 20.0f);
-                    int expR = Bounds.Left + (int)(il + iw + 20.0f);
+                    float dpi = Math.Max(1.0f, _islandDpiScale);
+                    IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, DipCanvasW, out float il, out float it, out float iw, out float ih, out _);
+                    int expL = Bounds.Left + (int)((il - 20.0f) * dpi);
+                    int expR = Bounds.Left + (int)((il + iw + 20.0f) * dpi);
                     int expT = Bounds.Top;
-                    int expB = Bounds.Top + (int)Math.Max(it + ih + 24.0f, 24.0f);
+                    int expB = Bounds.Top + (int)Math.Max((it + ih + 24.0f) * dpi, 24.0f * dpi);
                     if (cur.X < expL || cur.X > expR || cur.Y < expT || cur.Y > expB)
                     {
                         _state.PointerInsideIsland = false;
@@ -833,6 +836,9 @@ namespace OpenPixel
 
         private int _activeFollowMonitorIdx = -1;
         private Rectangle _activeMonBounds = new Rectangle(0, 0, 1920, 1080);
+        private float _islandDpiScale = 1.0f;
+        private float DipCanvasW => Math.Max(1.0f, Width / Math.Max(1.0f, _islandDpiScale));
+        private float DipCanvasH => Math.Max(1.0f, Height / Math.Max(1.0f, _islandDpiScale));
 
         public void PositionOnTargetMonitor(int? overrideMonitorIdx = null)
         {
@@ -844,6 +850,8 @@ namespace OpenPixel
             if (_activeFollowMonitorIdx < 0) _activeFollowMonitorIdx = idx;
             Rectangle mon = screens.Length > 0 ? screens[idx].Bounds : new Rectangle(0, 0, 1920, 1080);
             _activeMonBounds = mon;
+            float dpi = DipMetrics.GetMonitorDpiScale(mon);
+            _islandDpiScale = dpi;
 
             float textFit = _state.Settings.TextScale > 1.0f
                 ? Math.Clamp(1.0f + (_state.Settings.TextScale - 1.0f) * 0.45f, 1.0f, 1.30f)
@@ -858,8 +866,8 @@ namespace OpenPixel
                                   _state.ToastSpring.Value < 0.5f;
             if (compactResting)
             {
-                w = Math.Min(mon.Width, Math.Max(460, (int)MathF.Ceiling(420.0f * scale)));
-                h = Math.Min(mon.Height, Math.Max(78, (int)MathF.Ceiling(68.0f * scale)));
+                w = Math.Min(mon.Width, (int)MathF.Ceiling(Math.Max(460.0f, MathF.Ceiling(420.0f * scale)) * dpi));
+                h = Math.Min(mon.Height, (int)MathF.Ceiling(Math.Max(78.0f, MathF.Ceiling(68.0f * scale)) * dpi));
             }
             else
             {
@@ -867,8 +875,8 @@ namespace OpenPixel
                 float maxCardH = Math.Max(
                     Math.Max(DipMetrics.HNotifications, DipMetrics.HMusic + 152.0f),
                     Math.Max(DipMetrics.HAiChat, Math.Max(DipMetrics.HTerminal, DipMetrics.HGitHub)));
-                w = Math.Min(mon.Width, Math.Max(520, (int)MathF.Ceiling(maxCardW * scale) + 80));
-                h = Math.Min(mon.Height, Math.Max(300, (int)MathF.Ceiling(maxCardH * scale) + 64));
+                w = Math.Min(mon.Width, (int)MathF.Ceiling(Math.Max(520.0f, MathF.Ceiling(maxCardW * scale) + 80.0f) * dpi));
+                h = Math.Min(mon.Height, (int)MathF.Ceiling(Math.Max(300.0f, MathF.Ceiling(maxCardH * scale) + 64.0f) * dpi));
             }
             int x = mon.Left + (mon.Width - w) / 2;
             int y = mon.Top;
@@ -1412,14 +1420,17 @@ namespace OpenPixel
             try
             {
                 PositionOnTargetMonitor();
-                IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, Width, out float dl, out float dt, out float dw, out float dh, out _);
+                float dpi = Math.Max(1.0f, _islandDpiScale);
+                float canvasW = DipCanvasW;
+                float canvasH = DipCanvasH;
+                IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, canvasW, out float dl, out float dt, out float dw, out float dh, out _);
                 var dirtyDip = new RectangleF(dl - 32.0f, Math.Max(0.0f, dt - 8.0f), dw + 64.0f, dh + 36.0f);
-                if (!_renderer.BeginLayeredFrame(Width, Height, 1.0f, dirtyDip)) return;
+                if (!_renderer.BeginLayeredFrame(Width, Height, dpi, dirtyDip)) return;
 
                 bool hwGlass = WantsIslandHardwareDwmGlass();
                 float timeSec = (float)Stopwatch.GetElapsedTime(AnimClockStart).TotalSeconds;
                 IslandTabsRenderer.RenderIslandFrame(
-                    _renderer, _state, Bounds, Width, Height, timeSec,
+                    _renderer, _state, Bounds, canvasW, canvasH, timeSec,
                     onOpenSettings: () => EnsureSettingsWindow().ToggleVisibility(),
                     onToggleDesktopWidget: wt => AuxiliaryWindows.ToggleDesktopWidget(_state, wt),
                     useHardwareDwmGlass: hwGlass);
@@ -1429,7 +1440,7 @@ namespace OpenPixel
                 if (hwGlass)
                 {
                     IslandTabsRenderer.ComputeCurrentIslandGeometry(
-                        _state, Width, out float gl, out float gt, out float gw, out float gh, out float gr);
+                        _state, canvasW, out float gl, out float gt, out float gw, out float gh, out float gr);
                     bool collapsedShape = gh < 18.0f ||
                         (_state.IsFullscreenGameActive && !_state.IslandOpen &&
                          _state.Settings.GameOverlayMasterEnabled &&
@@ -1438,24 +1449,29 @@ namespace OpenPixel
                     {
                         float shapeNotch = Math.Clamp(_state.NotchSpring.Value / 100.0f, 0.0f, 1.0f);
                         bool isNotch = _state.Settings.Edge == EdgePlacement.TopCenter && shapeNotch > 0.5f;
-                        float flarePad = isNotch ? DipMetrics.FlareR : 0.0f;
-                        int bx = Bounds.Left + (int)MathF.Floor(gl - flarePad) + 1;
-                        int by = Bounds.Top + (int)MathF.Floor(gt) + (isNotch ? 0 : 1);
-                        int bw = Math.Max(16, (int)MathF.Ceiling(gw + flarePad * 2.0f) - 2);
-                        int bh = Math.Max(12, (int)MathF.Ceiling(gh) - (isNotch ? 1 : 2));
+                        float flarePadPx = (isNotch ? DipMetrics.FlareR : 0.0f) * dpi;
+                        float glPx = gl * dpi;
+                        float gtPx = gt * dpi;
+                        float gwPx = gw * dpi;
+                        float ghPx = gh * dpi;
+                        float grPx = gr * dpi;
+                        int bx = Bounds.Left + (int)MathF.Floor(glPx - flarePadPx) + 1;
+                        int by = Bounds.Top + (int)MathF.Floor(gtPx) + (isNotch ? 0 : 1);
+                        int bw = Math.Max(16, (int)MathF.Ceiling(gwPx + flarePadPx * 2.0f) - 2);
+                        int bh = Math.Max(12, (int)MathF.Ceiling(ghPx) - (isNotch ? 1 : 2));
                         var tightRect = new Rectangle(bx, by, bw, bh);
-                        float localLeft = Math.Max(0.0f, flarePad - 1.0f);
-                        float localTop = isNotch ? 0.0f : 0.0f;
+                        float localLeft = Math.Max(0.0f, flarePadPx - 1.0f);
+                        float localTop = 0.0f;
                         using var localPath = _renderer.CreateIslandOrNotchPath(
                             localLeft, localTop,
-                            Math.Max(10.0f, gw - 2.0f),
-                            Math.Max(10.0f, gh - 2.0f),
-                            Math.Max(5.0f, gr - 1.0f),
+                            Math.Max(10.0f, gwPx - 2.0f),
+                            Math.Max(10.0f, ghPx - 2.0f),
+                            Math.Max(5.0f, grPx - 1.0f),
                             shapeNotch,
                             _state.Settings.Edge);
                         long sig = ((long)bw & 0xFFFL)
                                  | (((long)bh & 0xFFFL) << 12)
-                                 | (((long)Math.Round(gr * 2.0f) & 0xFFL) << 24)
+                                 | (((long)Math.Round(grPx * 2.0f) & 0xFFL) << 24)
                                  | ((long)_state.Settings.Edge << 36)
                                  | ((isNotch ? 1L : 0L) << 40);
                         _dwmBacking.SyncBehindPath(
@@ -1600,9 +1616,12 @@ namespace OpenPixel
             {
                 int lp = m.LParam.ToInt32();
                 Point pt = PointToClient(new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF)));
-                IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, Width, out float left, out float top, out float w, out float h, out _);
+                float dpi = Math.Max(1.0f, _islandDpiScale);
+                float ptX = pt.X / dpi;
+                float ptY = pt.Y / dpi;
+                IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, DipCanvasW, out float left, out float top, out float w, out float h, out _);
                 float hitPadY = h <= 10.0f ? 10.0f : 4.0f;
-                if (w > 1 && h > 1 && pt.X >= left - 4 && pt.X <= left + w + 4 && pt.Y >= top && pt.Y <= top + h + hitPadY)
+                if (w > 1 && h > 1 && ptX >= left - 4 && ptX <= left + w + 4 && ptY >= top && ptY <= top + h + hitPadY)
                 {
                     m.Result = new IntPtr(HTCLIENT);
                 }
@@ -1767,12 +1786,15 @@ namespace OpenPixel
                 return;
             }
 
+            float dpi = Math.Max(1.0f, _islandDpiScale);
+            float dipX = e.X / dpi;
+            float dipY = e.Y / dpi;
             if (!_state.PointerInsideIsland)
             {
-                IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, Width, out float il, out float it, out float iw, out float ih, out _);
+                IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, DipCanvasW, out float il, out float it, out float iw, out float ih, out _);
                 bool insideNow = iw > 1.0f &&
-                    e.X >= il - 8.0f && e.X <= il + iw + 8.0f &&
-                    e.Y >= it && e.Y <= it + Math.Max(ih + 12.0f, 18.0f);
+                    dipX >= il - 8.0f && dipX <= il + iw + 8.0f &&
+                    dipY >= it && dipY <= it + Math.Max(ih + 12.0f, 18.0f);
                 if (!insideNow) return;
                 _state.PointerInsideIsland = true;
                 _hoverCloseTimer.Stop();
@@ -1798,13 +1820,15 @@ namespace OpenPixel
                 if (_state.IslandOpen && _state.ActivePanel == PanelId.Widgets && !_state.ShowRemindersInWidgets &&
                     (Math.Abs(e.X - _mouseDownPt.X) > 8 || Math.Abs(e.Y - _mouseDownPt.Y) > 8))
                 {
-                    IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, Width, out float il, out float it, out float iw, out float ih, out _);
+                    IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, DipCanvasW, out float il, out float it, out float iw, out float ih, out _);
                     RectangleF[] wSlots = IslandTabsRenderer.GetIslandWidgetSlotRects(il + 18.0f, it + 32.0f, iw - 36.0f, ih);
                     if (_state.DraggingWidgetSlot < 0)
                     {
+                        float downX = _mouseDownPt.X / dpi;
+                        float downY = _mouseDownPt.Y / dpi;
                         for (int si = 0; si < wSlots.Length; ++si)
                         {
-                            if (wSlots[si].Contains(_mouseDownPt.X, _mouseDownPt.Y))
+                            if (wSlots[si].Contains(downX, downY))
                             {
                                 _state.DraggingWidgetSlot = si;
                                 break;
@@ -1816,14 +1840,14 @@ namespace OpenPixel
                         int hoverSlot = -1;
                         for (int si = 0; si < wSlots.Length; ++si)
                         {
-                            if (wSlots[si].Contains(e.X, e.Y)) { hoverSlot = si; break; }
+                            if (wSlots[si].Contains(dipX, dipY)) { hoverSlot = si; break; }
                         }
                         _state.HoverDropWidgetSlot = hoverSlot;
                         RenderIslandNow();
                         return;
                     }
                 }
-                if (_renderer.DispatchDrag(e.X, e.Y) && _state.ActivePanel == PanelId.Music &&
+                if (_renderer.DispatchDrag(dipX, dipY) && _state.ActivePanel == PanelId.Music &&
                     string.Equals(_renderer.ActiveDragId, "music-scrub", StringComparison.Ordinal))
                 {
                     _pendingMusicSeek = true;
@@ -2027,12 +2051,15 @@ namespace OpenPixel
 
             if (TryHandleShelfOrLauncherInteraction(e)) return;
 
+            float dpi = Math.Max(1.0f, _islandDpiScale);
+            float dipX = e.X / dpi;
+            float dipY = e.Y / dpi;
             if (e.Button == MouseButtons.Right)
             {
                 if (_state.IslandOpen)
                 {
                     // 1. Right-click a pinned widget icon in the top bar -> unpin it
-                    string hId = _renderer.HoverId(e.X, e.Y);
+                    string hId = _renderer.HoverId(dipX, dipY);
                     if (!string.IsNullOrEmpty(hId) && hId.StartsWith("pinw-", StringComparison.Ordinal))
                     {
                         string wid = hId.Substring(5);
@@ -2065,11 +2092,11 @@ namespace OpenPixel
                             }
                             else
                             {
-                                IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, Width, out float il, out float it, out float iw, out float ih, out _);
+                                IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, DipCanvasW, out float il, out float it, out float iw, out float ih, out _);
                                 RectangleF[] wSlots = IslandTabsRenderer.GetIslandWidgetSlotRects(il + 18.0f, it + 42.0f, iw - 36.0f, ih, includeHeaderOffset: !_state.Settings.WidgetsTabbedMode);
                                 for (int si = 0; si < wSlots.Length && si < chosen.Count; ++si)
                                 {
-                                    if (wSlots[si].Contains(e.X, e.Y))
+                                    if (wSlots[si].Contains(dipX, dipY))
                                     {
                                         targetWid = chosen[si];
                                         break;
@@ -2107,11 +2134,11 @@ namespace OpenPixel
             }
             if (!_state.IslandOpen && !_state.ToastIsReminder)
             {
-                string pillHit = _renderer.HoverId(e.X, e.Y) ?? "";
+                string pillHit = _renderer.HoverId(dipX, dipY) ?? "";
                 if (string.Equals(pillHit, "pill-mic-dismiss", StringComparison.Ordinal) ||
                     string.Equals(pillHit, "notch-companion", StringComparison.Ordinal))
                 {
-                    _renderer.DispatchClick(e.X, e.Y);
+                    _renderer.DispatchClick(dipX, dipY);
                     StartAnimTimer();
                     RenderIslandNow();
                     return;
@@ -2120,7 +2147,7 @@ namespace OpenPixel
             }
             else
             {
-                string clickedId = _renderer.HoverId(e.X, e.Y) ?? "";
+                string clickedId = _renderer.HoverId(dipX, dipY) ?? "";
                 if (!string.IsNullOrEmpty(clickedId))
                 {
                     _state.LastPressedHitId = clickedId;
@@ -2130,7 +2157,7 @@ namespace OpenPixel
                 {
                     bool hitScrub = _state.ActivePanel == PanelId.Music &&
                                     string.Equals(clickedId, "music-scrub", StringComparison.Ordinal);
-                    if (_renderer.DispatchClick(e.X, e.Y) && hitScrub)
+                    if (_renderer.DispatchClick(dipX, dipY) && hitScrub)
                         _pendingMusicSeek = true;
                 }
                 catch { /* island actions must never crash the host */ }
@@ -2348,7 +2375,10 @@ namespace OpenPixel
         private bool TryHandleShelfOrLauncherInteraction(MouseEventArgs e)
         {
             if (!_state.IslandOpen) return false;
-            IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, Width, out float left, out float top, out float width, out float height, out _);
+            float dpi = Math.Max(1.0f, _islandDpiScale);
+            float dipX = e.X / dpi;
+            float dipY = e.Y / dpi;
+            IslandTabsRenderer.ComputeCurrentIslandGeometry(_state, DipCanvasW, out float left, out float top, out float width, out float height, out _);
             float bodyTop = top + 32.0f;
             float bodyLeft = left + 18.0f;
             float bodyW = width - 36.0f;
@@ -2362,14 +2392,14 @@ namespace OpenPixel
                 {
                     int actualIdx = pageOff + i;
                     RectangleF cardRect = IslandTabsRenderer.GetShelfTileRect(bodyLeft, bodyTop, bodyW, i);
-                    if (!cardRect.Contains(e.X, e.Y)) continue;
+                    if (!cardRect.Contains(dipX, dipY)) continue;
 
                     float cx = cardRect.X + cardRect.Width * 0.5f;
                     var tile = new RectangleF(cx - 34.0f, cardRect.Y + 4.0f, 68.0f, 68.0f);
                     var rmRect = new RectangleF(tile.Right - 16.0f, tile.Y - 6.0f, 22.0f, 22.0f);
                     var saveRect = new RectangleF(tile.X - 6.0f, tile.Bottom - 18.0f, 46.0f, 22.0f);
                     var magicRect = new RectangleF(tile.Right - 18.0f, tile.Bottom - 18.0f, 22.0f, 22.0f);
-                    if (e.Button == MouseButtons.Left && (rmRect.Contains(e.X, e.Y) || saveRect.Contains(e.X, e.Y) || magicRect.Contains(e.X, e.Y))) return false;
+                    if (e.Button == MouseButtons.Left && (rmRect.Contains(dipX, dipY) || saveRect.Contains(dipX, dipY) || magicRect.Contains(dipX, dipY))) return false;
 
                     if (e.Button == MouseButtons.Middle)
                     {
@@ -2421,7 +2451,7 @@ namespace OpenPixel
                 for (int i = 0; i < 6; ++i)
                 {
                     var sRect = new RectangleF(bodyLeft + i * (slotW + slotGap), slotY, slotW, 56.0f);
-                    if (!sRect.Contains(e.X, e.Y)) continue;
+                    if (!sRect.Contains(dipX, dipY)) continue;
                     if (e.Button == MouseButtons.Right)
                     {
                         WindowsSystemHooks.ConfigureLauncherSlot(_state, i);

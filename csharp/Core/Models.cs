@@ -17,6 +17,37 @@ namespace OpenPixel.Core
         public const float TopOffsetIsland = 8.0f;
         public const float TopOffsetNotch = 0.0f;
 
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct DpiPoint { public int X; public int Y; }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(DpiPoint pt, uint dwFlags);
+
+        [System.Runtime.InteropServices.DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+        public static float GetMonitorDpiScale(Rectangle monitorBounds)
+        {
+            try
+            {
+                var center = new DpiPoint
+                {
+                    X = monitorBounds.Left + monitorBounds.Width / 2,
+                    Y = monitorBounds.Top + monitorBounds.Height / 2
+                };
+                IntPtr hMon = MonitorFromPoint(center, 2 /* MONITOR_DEFAULTTONEAREST */);
+                if (hMon != IntPtr.Zero && GetDpiForMonitor(hMon, 0 /* MDT_EFFECTIVE_DPI */, out uint dx, out _) == 0 && dx >= 72)
+                    return Math.Clamp(dx / 96.0f, 1.0f, 3.0f);
+            }
+            catch { }
+            try
+            {
+                using var probe = Graphics.FromHwnd(IntPtr.Zero);
+                return Math.Clamp(probe.DpiX / 96.0f, 1.0f, 3.0f);
+            }
+            catch { return 1.0f; }
+        }
+
         public static void GetTargetDisplayWorkDip(int monitorIndex, out float workW, out float workH, out float dpiScale)
         {
             dpiScale = 1.0f;
@@ -33,8 +64,7 @@ namespace OpenPixel.Core
                 {
                     area = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
                 }
-                using var probe = Graphics.FromHwnd(IntPtr.Zero);
-                dpiScale = Math.Clamp(probe.DpiX / 96.0f, 1.0f, 3.0f);
+                dpiScale = GetMonitorDpiScale(area);
             }
             catch { }
             workW = Math.Clamp(area.Width / dpiScale, 960.0f, 5120.0f);
