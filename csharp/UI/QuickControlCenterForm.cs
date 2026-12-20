@@ -20,9 +20,69 @@ namespace OpenPixel.UI
     /// </summary>
     public sealed class QuickControlCenterForm : Form
     {
+        private enum DrawerMode { None, Wifi, Bluetooth, Audio }
+
+        private sealed class WifiNetItem
+        {
+            public string Ssid = "";
+            public int Signal;
+            public bool IsConnected;
+            public bool IsSaved;
+        }
+
+        private sealed class BtDevItem
+        {
+            public string Name = "";
+            public bool IsConnected;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BLUETOOTH_DEVICE_SEARCH_PARAMS
+        {
+            public int dwSize;
+            [MarshalAs(UnmanagedType.Bool)] public bool fReturnAuthenticated;
+            [MarshalAs(UnmanagedType.Bool)] public bool fReturnRemembered;
+            [MarshalAs(UnmanagedType.Bool)] public bool fReturnUnknown;
+            [MarshalAs(UnmanagedType.Bool)] public bool fReturnConnected;
+            [MarshalAs(UnmanagedType.Bool)] public bool fIssueInquiry;
+            public byte cTimeoutMultiplier;
+            public IntPtr hRadio;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct BLUETOOTH_DEVICE_INFO
+        {
+            public int dwSize;
+            public ulong Address;
+            public uint ulClassofDevice;
+            [MarshalAs(UnmanagedType.Bool)] public bool fConnected;
+            [MarshalAs(UnmanagedType.Bool)] public bool fRemembered;
+            [MarshalAs(UnmanagedType.Bool)] public bool fAuthenticated;
+            public SYSTEMTIME stLastSeen;
+            public SYSTEMTIME stLastUsed;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 248)]
+            public string szName;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SYSTEMTIME
+        {
+            public ushort wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds;
+        }
+
+        [DllImport("BluetoothAPIs.dll", SetLastError = true)]
+        private static extern IntPtr BluetoothFindFirstDevice(ref BLUETOOTH_DEVICE_SEARCH_PARAMS searchParams, ref BLUETOOTH_DEVICE_INFO deviceInfo);
+        [DllImport("BluetoothAPIs.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool BluetoothFindNextDevice(IntPtr hFind, ref BLUETOOTH_DEVICE_INFO deviceInfo);
+        [DllImport("BluetoothAPIs.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool BluetoothFindDeviceClose(IntPtr hFind);
+
         private const int BaseW = 352;
         private const int CompactH = 420;
         private const int ExpandedH = 552;
+        private const int NetDrawerH = 148;
         private const int Pad = 14;
 
         private readonly GlobalAppState _state;
@@ -38,8 +98,15 @@ namespace OpenPixel.UI
         private long _shownAtMs;
         private long _lastAnimTicks;
         private float _open01 = 1.0f;
-        private float _audioDrop01 = 0.0f;
-        private bool _audioPickerExpanded = false;
+        private DrawerMode _activeDrawer = DrawerMode.None;
+        private float _drawerDrop01 = 0.0f;
+        private float _drawerScrollY = 0.0f;
+        private string _currentWifiSsid = "";
+        private string _wifiStatusHint = "";
+        private bool _wifiLoading = false;
+        private bool _btLoading = false;
+        private List<WifiNetItem> _wifiNetworks = new();
+        private List<BtDevItem> _btDevices = new();
         private string _draggingSlider = "";
         private RectangleF _brightSliderRect = RectangleF.Empty;
         private RectangleF _volSliderRect = RectangleF.Empty;
@@ -54,7 +121,6 @@ namespace OpenPixel.UI
         private int _targetLeft;
         private int _targetTop;
         private byte _curAlpha = 255;
-        private float _audioScrollY = 0.0f;
 
         public long LastHiddenMs { get; private set; }
 
@@ -93,21 +159,23 @@ namespace OpenPixel.UI
             _anchorCenterX = centerScreenX;
             _barTopScreenY = barTopScreenY;
             _monitorBounds = monitor;
-            _audioPickerExpanded = false;
-            _audioDrop01 = 0.0f;
-            _audioScrollY = 0.0f;
+            _activeDrawer = DrawerMode.None;
+            _drawerDrop01 = 0.0f;
+            _drawerScrollY = 0.0f;
+            _wifiStatusHint = "";
             _draggingSlider = "";
             _visBright01 = Math.Clamp(_state.MonitorBrightness / 100.0f, 0.0f, 1.0f);
             _visVol01 = _state.MasterOutputMuted ? 0.0f : Math.Clamp(_state.MasterVolume / 100.0f, 0.0f, 1.0f);
             _lastSentBrightPct = (int)MathF.Round(_state.MonitorBrightness);
             _lastSentVolPct = (int)MathF.Round(_state.MasterVolume);
 
-            // Refresh audio endpoints asynchronously so device list is fresh without blocking popup reveal
+            // Refresh audio endpoints and current Wi-Fi SSID asynchronously without blocking popup reveal
             _ = Task.Run(() =>
             {
                 try
                 {
                     WindowsSystemHooks.RefreshAudioEndpoints(_state, force: true);
+                    _currentWifiSsid = QueryCurrentSsid();
                     if (!IsDisposed && IsHandleCreated && Visible)
                         BeginInvoke(new Action(() => { if (!IsDisposed && Visible) RenderNow(); }));
                 }
@@ -142,10 +210,19 @@ namespace OpenPixel.UI
             else _animTimer.Stop();
         }
 
+        private float CurrentDrawerTargetHeight()
+            => _activeDrawer switch
+            {
+                DrawerMode.Wifi or DrawerMode.Bluetooth => NetDrawerH,
+                DrawerMode.Audio => ExpandedH - CompactH,
+                _ => 0.0f
+            };
+
         private void ComputeBounds(out int left, out int top, out int width, out int height)
         {
             width = BaseW;
-            height = (int)MathF.Round(CompactH + (ExpandedH - CompactH) * _audioDrop01);
+            float extra = CurrentDrawerTargetHeight() * _drawerDrop01;
+            height = (int)MathF.Round(CompactH + extra);
             Rectangle mon = _monitorBounds.Width > 0 ? _monitorBounds : (Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1920, 1080));
             left = Math.Clamp(_anchorCenterX - width / 2, mon.Left + 10, Math.Max(mon.Left + 10, mon.Right - width - 10));
             top = Math.Clamp(_barTopScreenY - height - 8, mon.Top + 10, Math.Max(mon.Top + 10, mon.Bottom - height - 10));
@@ -179,7 +256,7 @@ namespace OpenPixel.UI
             if (reduce)
             {
                 _open01 = 1.0f;
-                _audioDrop01 = _audioPickerExpanded ? 1.0f : 0.0f;
+                _drawerDrop01 = _activeDrawer != DrawerMode.None ? 1.0f : 0.0f;
                 _visBright01 = brightTarget;
                 _visVol01 = volTarget;
             }
@@ -193,15 +270,15 @@ namespace OpenPixel.UI
                     else _open01 = 1.0f;
                 }
 
-                float dropTarget = _audioPickerExpanded ? 1.0f : 0.0f;
-                if (MathF.Abs(_audioDrop01 - dropTarget) > 0.003f)
+                float dropTarget = _activeDrawer != DrawerMode.None ? 1.0f : 0.0f;
+                if (MathF.Abs(_drawerDrop01 - dropTarget) > 0.003f)
                 {
-                    _audioDrop01 += (dropTarget - _audioDrop01) * (1.0f - MathF.Exp(-dt * 20.0f));
+                    _drawerDrop01 += (dropTarget - _drawerDrop01) * (1.0f - MathF.Exp(-dt * 20.0f));
                     moving = true;
                 }
                 else
                 {
-                    _audioDrop01 = dropTarget;
+                    _drawerDrop01 = dropTarget;
                 }
 
                 if (_draggingSlider == "bright")
@@ -309,69 +386,108 @@ namespace OpenPixel.UI
             float tileW = (innerW - colGap) * 0.5f;
             const float tileH = 44.0f;
 
-            var tiles = new (string Id, string Icon, string Title, string Sub, bool Active, Action Toggle)[]
+            string wifiSub = !_state.WifiEnabled ? "Off" : (!string.IsNullOrWhiteSpace(_currentWifiSsid) ? _currentWifiSsid : "On");
+            var tiles = new (string Id, string Icon, string Title, string Sub, bool Active, Action Toggle, DrawerMode ExpandMode)[]
             {
-                ("qc-wifi", "wifi", "Wi-Fi", _state.WifiEnabled ? "On" : "Off", _state.WifiEnabled, () =>
+                ("qc-wifi", "wifi", "Wi-Fi", wifiSub, _state.WifiEnabled, () =>
                 {
                     WindowsSystemHooks.SetWifiEnabled(_state, !_state.WifiEnabled);
+                    if (!_state.WifiEnabled) _currentWifiSsid = "";
                     RenderNow();
-                }),
+                }, DrawerMode.Wifi),
                 ("qc-bt", "bluetooth", "Bluetooth", _state.BluetoothEnabled ? "On" : "Off", _state.BluetoothEnabled, () =>
                 {
                     WindowsSystemHooks.SetBluetoothEnabled(_state, !_state.BluetoothEnabled);
                     RenderNow();
-                }),
+                }, DrawerMode.Bluetooth),
                 ("qc-night", "moon", "Night Light", _state.NightLightEnabled ? "Warm" : "Off", _state.NightLightEnabled, () =>
                 {
                     bool next = !_state.NightLightEnabled;
                     _state.NightLightEnabled = next;
                     WindowsSystemHooks.SetNightLightEnabled(next);
                     RenderNow();
-                }),
+                }, DrawerMode.None),
                 ("qc-dnd", "bell-off", "Focus Assist", _state.FocusModeEnabled ? "DND" : "Off", _state.FocusModeEnabled, () =>
                 {
                     WindowsSystemHooks.SetFocusModeEnabled(_state, !_state.FocusModeEnabled);
                     RenderNow();
-                }),
+                }, DrawerMode.None),
                 ("qc-awake", "coffee", "Keep Awake", FileMagicService.IsKeepAwakeActive ? FileMagicService.KeepAwakeShortLabel : "Off", FileMagicService.IsKeepAwakeActive, () =>
                 {
                     FileMagicService.CycleKeepAwake(_state);
                     RenderNow();
-                }),
+                }, DrawerMode.None),
                 ("qc-mic", "mic-off", "Mic Mute", _state.GlobalMicMuted ? "Muted" : "Live", _state.GlobalMicMuted, () =>
                 {
                     WindowsSystemHooks.ToggleGlobalMicMute(_state);
                     RenderNow();
-                }),
+                }, DrawerMode.None),
             };
 
+            float netDrawerH = (_activeDrawer is DrawerMode.Wifi or DrawerMode.Bluetooth) ? (NetDrawerH * _drawerDrop01) : 0.0f;
             for (int i = 0; i < tiles.Length; ++i)
             {
                 int col = i % 2;
                 int row = i / 2;
                 float tx = Pad + col * (tileW + colGap);
-                float ty = y + row * (tileH + rowGap);
+                float ty = y + row * (tileH + rowGap) + (row >= 1 && netDrawerH > 1.0f ? netDrawerH : 0.0f);
                 var tr = new RectangleF(tx, ty, tileW, tileH);
                 var t = tiles[i];
-                float hov = GetHover(t.Id, tr.Contains(_mouseX, _mouseY));
+                bool hasExpand = t.ExpandMode != DrawerMode.None;
+                bool isExpanded = hasExpand && _activeDrawer == t.ExpandMode;
+                float arrowW = hasExpand ? 32.0f : 0.0f;
+                var mainRect = new RectangleF(tr.X, tr.Y, tr.Width - arrowW, tr.Height);
+                var arrowRect = new RectangleF(tr.Right - arrowW, tr.Y, arrowW, tr.Height);
+                float hov = GetHover(t.Id, (hasExpand ? mainRect : tr).Contains(_mouseX, _mouseY));
+                float aHov = hasExpand ? GetHover($"{t.Id}-arr", arrowRect.Contains(_mouseX, _mouseY)) : 0.0f;
 
                 Color bg = t.Active
                     ? Color.FromArgb(245, tileActive.R, tileActive.G, tileActive.B)
-                    : Color.FromArgb(Math.Clamp(tileIdle.A + (int)(24 * hov), 14, 72), tileIdle.R, tileIdle.G, tileIdle.B);
+                    : Color.FromArgb(Math.Clamp(tileIdle.A + (int)(24 * Math.Max(hov, aHov)), 14, 72), tileIdle.R, tileIdle.G, tileIdle.B);
                 _renderer.FillRoundedRect(tr, 12.0f, bg);
                 _renderer.DrawRoundedRect(tr, 12.0f, t.Active ? tileActive : tileBorder, 1.0f);
 
                 Color iconCol = t.Active ? tileActiveInk : inkPrimary;
                 Color subCol = t.Active ? Color.FromArgb(200, tileActiveInk.R, tileActiveInk.G, tileActiveInk.B) : inkMuted;
                 _renderer.DrawLucideIcon(t.Icon, tr.X + 18, tr.Y + tr.Height * 0.5f, 15.0f, iconCol);
-                _renderer.DrawTextStr(t.Title, new RectangleF(tr.X + 34, tr.Y + 6, tr.Width - 40, 16), 9.6f, true, iconCol);
-                _renderer.DrawTextStr(t.Sub, new RectangleF(tr.X + 34, tr.Y + 22, tr.Width - 40, 14), 8.2f, false, subCol);
+                float textW = Math.Max(40.0f, tr.Width - 40.0f - arrowW);
+                _renderer.DrawTextStr(t.Title, new RectangleF(tr.X + 34, tr.Y + 6, textW, 16), 9.6f, true, iconCol);
+                _renderer.DrawTextStr(t.Sub, new RectangleF(tr.X + 34, tr.Y + 22, textW, 14), 8.2f, false, subCol);
 
-                Action act = t.Toggle;
-                _renderer.AddHitRegion(t.Id, tr, act);
+                if (hasExpand)
+                {
+                    Color divCol = t.Active
+                        ? Color.FromArgb(54, tileActiveInk.R, tileActiveInk.G, tileActiveInk.B)
+                        : Color.FromArgb(36, 255, 255, 255);
+                    _renderer.DrawLine(arrowRect.X, tr.Y + 10, arrowRect.X, tr.Bottom - 10, divCol, 1.0f);
+                    if (aHov > 0.02f || isExpanded)
+                    {
+                        Color ahBg = t.Active
+                            ? Color.FromArgb((int)(28 * Math.Max(aHov, isExpanded ? 0.8f : 0f)), tileActiveInk.R, tileActiveInk.G, tileActiveInk.B)
+                            : Color.FromArgb((int)(26 * Math.Max(aHov, isExpanded ? 0.8f : 0f)), 255, 255, 255);
+                        _renderer.FillRoundedRect(new RectangleF(arrowRect.X + 2, tr.Y + 3, arrowRect.Width - 5, tr.Height - 6), 9.0f, ahBg);
+                    }
+                    _renderer.DrawLucideIcon(isExpanded ? "chevron-down" : "chevron-right",
+                        arrowRect.X + arrowRect.Width * 0.5f, arrowRect.Y + arrowRect.Height * 0.5f, 13.5f, iconCol);
+                    DrawerMode capMode = t.ExpandMode;
+                    _renderer.AddHitRegion($"{t.Id}-expand", arrowRect, () => ToggleDrawer(capMode));
+                    _renderer.AddHitRegion(t.Id, mainRect, t.Toggle);
+                }
+                else
+                {
+                    _renderer.AddHitRegion(t.Id, tr, t.Toggle);
+                }
+
+                // Render Wi-Fi / Bluetooth inline drawer right below the top tile row
+                if (i == 1 && netDrawerH > 12.0f)
+                {
+                    float dy = y + tileH + rowGap * 0.5f + 2.0f;
+                    var listRect = new RectangleF(Pad, dy, innerW, netDrawerH - 8.0f);
+                    DrawConnectivityDrawer(listRect, theme, inkPrimary, inkMuted, tileActive, tileBorder);
+                }
             }
 
-            y += 3 * tileH + 2 * rowGap + 12.0f;
+            y += 3 * tileH + 2 * rowGap + netDrawerH + 12.0f;
 
             // Brightness slider card
             if (_visBright01 < 0.0f) _visBright01 = Math.Clamp(_state.MonitorBrightness / 100.0f, 0.0f, 1.0f);
@@ -424,29 +540,12 @@ namespace OpenPixel.UI
             _renderer.DrawRoundedRect(devBtn, 10.0f, tileBorder, 1.0f);
             _renderer.DrawLucideIcon("headphones", devBtn.X + 16, devBtn.Y + 17, 13.5f, inkMuted);
             _renderer.DrawTextStr(activeDevLabel, new RectangleF(devBtn.X + 30, devBtn.Y + 7, devBtn.Width - 62, 20), 9.2f, false, inkPrimary);
-            _renderer.DrawLucideIcon(_audioPickerExpanded ? "chevron-up" : "chevron-down", devBtn.Right - 16, devBtn.Y + 17, 13.0f, inkMuted);
-            _renderer.AddHitRegion("qc-dev-expand", devBtn, () =>
-            {
-                _audioPickerExpanded = !_audioPickerExpanded;
-                if (_audioPickerExpanded)
-                    _ = Task.Run(() => WindowsSystemHooks.RefreshAudioEndpoints(_state, force: true));
-                if (_state.Settings.ReduceMotion)
-                {
-                    _audioDrop01 = _audioPickerExpanded ? 1.0f : 0.0f;
-                    ComputeBounds(out int lx, out int ly, out int bw, out int bh);
-                    Bounds = new Rectangle(lx, ly, bw, bh);
-                    RenderNow();
-                }
-                else
-                {
-                    _lastAnimTicks = Stopwatch.GetTimestamp();
-                    _animTimer.Start();
-                }
-            });
+            _renderer.DrawLucideIcon(_activeDrawer == DrawerMode.Audio ? "chevron-up" : "chevron-down", devBtn.Right - 16, devBtn.Y + 17, 13.0f, inkMuted);
+            _renderer.AddHitRegion("qc-dev-expand", devBtn, () => ToggleDrawer(DrawerMode.Audio));
             y += 40.0f;
 
             // Expandable Audio Output list
-            float dropH = (ExpandedH - CompactH) * _audioDrop01;
+            float dropH = _activeDrawer == DrawerMode.Audio ? ((ExpandedH - CompactH) * _drawerDrop01) : 0.0f;
             if (dropH > 12.0f)
             {
                 var listRect = new RectangleF(Pad, y, innerW, dropH - 6.0f);
@@ -457,12 +556,12 @@ namespace OpenPixel.UI
                 _renderer.G.SetClip(new RectangleF(listRect.X + 2, listRect.Y + 2, listRect.Width - 4, listRect.Height - 4), System.Drawing.Drawing2D.CombineMode.Replace);
                 const float itemH = 28.0f;
                 float maxAudioScroll = Math.Max(0.0f, outDevs.Count * itemH - (listRect.Height - 8));
-                _audioScrollY = Math.Clamp(_audioScrollY, 0.0f, maxAudioScroll);
+                _drawerScrollY = Math.Clamp(_drawerScrollY, 0.0f, maxAudioScroll);
 
                 for (int i = 0; i < outDevs.Count; ++i)
                 {
                     var d = outDevs[i];
-                    var rowR = new RectangleF(listRect.X + 4, listRect.Y + 4 + i * itemH - _audioScrollY, listRect.Width - 8, itemH - 2);
+                    var rowR = new RectangleF(listRect.X + 4, listRect.Y + 4 + i * itemH - _drawerScrollY, listRect.Width - 8, itemH - 2);
                     if (rowR.Bottom < listRect.Top || rowR.Top > listRect.Bottom) continue;
                     float rh = GetHover($"qc-adev-{i}", rowR.Contains(_mouseX, _mouseY));
                     if (d.IsActive || rh > 0.01f)
@@ -480,7 +579,7 @@ namespace OpenPixel.UI
                     _renderer.AddHitRegion($"qc-adev-{i}", rowR, () =>
                     {
                         WindowsSystemHooks.SwitchDefaultAudioDevice(_state, capId, isCapture: false);
-                        _audioPickerExpanded = false;
+                        _activeDrawer = DrawerMode.None;
                         RenderNow();
                         _lastAnimTicks = Stopwatch.GetTimestamp();
                         _animTimer.Start();
@@ -532,6 +631,359 @@ namespace OpenPixel.UI
             });
 
             _renderer.EndLayeredFrame(Handle, Location, _curAlpha);
+        }
+
+        private void ToggleDrawer(DrawerMode mode)
+        {
+            _activeDrawer = _activeDrawer == mode ? DrawerMode.None : mode;
+            _drawerScrollY = 0.0f;
+            _wifiStatusHint = "";
+            if (_activeDrawer == DrawerMode.Audio)
+                _ = Task.Run(() => WindowsSystemHooks.RefreshAudioEndpoints(_state, force: true));
+            else if (_activeDrawer == DrawerMode.Wifi)
+                RefreshWifiNetworksAsync();
+            else if (_activeDrawer == DrawerMode.Bluetooth)
+                RefreshBluetoothDevicesAsync();
+
+            if (_state.Settings.ReduceMotion)
+            {
+                _drawerDrop01 = _activeDrawer != DrawerMode.None ? 1.0f : 0.0f;
+                ComputeBounds(out int lx, out int ly, out int bw, out int bh);
+                Bounds = new Rectangle(lx, ly, bw, bh);
+                RenderNow();
+            }
+            else
+            {
+                _lastAnimTicks = Stopwatch.GetTimestamp();
+                _animTimer.Start();
+            }
+        }
+
+        private void DrawConnectivityDrawer(RectangleF listRect, ThemeSpec theme, Color inkPrimary, Color inkMuted, Color tileActive, Color tileBorder)
+        {
+            _renderer.FillRoundedRect(listRect, 11.0f, Color.FromArgb(theme.IsLight ? 24 : 20, 128, 128, 140));
+            _renderer.DrawRoundedRect(listRect, 11.0f, tileBorder, 1.0f);
+
+            bool isWifi = _activeDrawer == DrawerMode.Wifi;
+            string hdr = isWifi ? "Wi-Fi Networks" : "Bluetooth Devices";
+            if (isWifi && !string.IsNullOrEmpty(_wifiStatusHint)) hdr = _wifiStatusHint;
+
+            _renderer.DrawTextStr(hdr, new RectangleF(listRect.X + 10, listRect.Y + 6, listRect.Width - 116, 18), 8.6f, true, inkPrimary);
+
+            var refBtn = new RectangleF(listRect.Right - 96, listRect.Y + 4, 22, 20);
+            float rHov = GetHover("qc-net-ref", refBtn.Contains(_mouseX, _mouseY));
+            if (rHov > 0.02f) _renderer.FillRoundedRect(refBtn, 6.0f, Color.FromArgb((int)(28 * rHov), 255, 255, 255));
+            _renderer.DrawLucideIcon("refresh-cw", refBtn.X + 11, refBtn.Y + 10, 11.0f, inkMuted);
+            _renderer.AddHitRegion("qc-net-refresh", refBtn, () =>
+            {
+                if (isWifi) RefreshWifiNetworksAsync();
+                else RefreshBluetoothDevicesAsync();
+            });
+
+            var setBtn = new RectangleF(listRect.Right - 70, listRect.Y + 4, 62, 20);
+            float sHov = GetHover("qc-net-set", setBtn.Contains(_mouseX, _mouseY));
+            _renderer.FillRoundedRect(setBtn, 6.0f, Color.FromArgb(18 + (int)(22 * sHov), 255, 255, 255));
+            _renderer.DrawTextStr("Settings", setBtn, 7.8f, false, inkMuted, hAlign: StringAlignment.Center);
+            _renderer.AddHitRegion("qc-net-settings", setBtn, () =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(isWifi ? "ms-settings:network-wifi" : "ms-settings:bluetooth") { UseShellExecute = true });
+                }
+                catch { }
+            });
+
+            var bodyRect = new RectangleF(listRect.X + 4, listRect.Y + 26, listRect.Width - 8, Math.Max(8, listRect.Height - 30));
+            var prevClip = _renderer.G.Clip;
+            _renderer.G.SetClip(bodyRect, System.Drawing.Drawing2D.CombineMode.Replace);
+            const float itemH = 26.0f;
+
+            if (isWifi)
+            {
+                if (!_state.WifiEnabled)
+                {
+                    _renderer.DrawTextStr("Wi-Fi is turned off", new RectangleF(bodyRect.X + 6, bodyRect.Y + 12, bodyRect.Width - 12, 20), 8.6f, false, inkMuted, hAlign: StringAlignment.Center);
+                }
+                else if (_wifiLoading && _wifiNetworks.Count == 0)
+                {
+                    _renderer.DrawTextStr("Scanning networks…", new RectangleF(bodyRect.X + 6, bodyRect.Y + 12, bodyRect.Width - 12, 20), 8.6f, false, inkMuted, hAlign: StringAlignment.Center);
+                }
+                else if (_wifiNetworks.Count == 0)
+                {
+                    _renderer.DrawTextStr("No networks found", new RectangleF(bodyRect.X + 6, bodyRect.Y + 12, bodyRect.Width - 12, 20), 8.6f, false, inkMuted, hAlign: StringAlignment.Center);
+                }
+                else
+                {
+                    float maxScroll = Math.Max(0.0f, _wifiNetworks.Count * itemH - bodyRect.Height);
+                    _drawerScrollY = Math.Clamp(_drawerScrollY, 0.0f, maxScroll);
+                    for (int i = 0; i < _wifiNetworks.Count; ++i)
+                    {
+                        var net = _wifiNetworks[i];
+                        var rowR = new RectangleF(bodyRect.X, bodyRect.Y + i * itemH - _drawerScrollY, bodyRect.Width, itemH - 2);
+                        if (rowR.Bottom < bodyRect.Top || rowR.Top > bodyRect.Bottom) continue;
+                        float rh = GetHover($"qc-w-{i}", rowR.Contains(_mouseX, _mouseY));
+                        if (net.IsConnected || rh > 0.01f)
+                        {
+                            _renderer.FillRoundedRect(rowR, 7.0f,
+                                net.IsConnected
+                                    ? Color.FromArgb(42, tileActive.R, tileActive.G, tileActive.B)
+                                    : Color.FromArgb((int)(28 * rh), 255, 255, 255));
+                        }
+                        _renderer.DrawLucideIcon("wifi", rowR.X + 12, rowR.Y + rowR.Height * 0.5f, 11.5f, net.IsConnected ? tileActive : inkMuted);
+                        _renderer.DrawTextStr(net.Ssid, new RectangleF(rowR.X + 26, rowR.Y + 3, rowR.Width - 86, 18), 8.8f, net.IsConnected, net.IsConnected ? inkPrimary : inkMuted);
+                        string badge = net.IsConnected ? "Connected" : (net.IsSaved ? $"{net.Signal}%" : "New");
+                        _renderer.DrawTextStr(badge, new RectangleF(rowR.Right - 64, rowR.Y + 3, 56, 18), 7.8f, false, net.IsConnected ? tileActive : inkMuted, hAlign: StringAlignment.Far);
+
+                        var capNet = net;
+                        _renderer.AddHitRegion($"qc-wifi-item-{i}", rowR, () => ConnectWifiNetwork(capNet));
+                    }
+                }
+            }
+            else
+            {
+                if (!_state.BluetoothEnabled)
+                {
+                    _renderer.DrawTextStr("Bluetooth is turned off", new RectangleF(bodyRect.X + 6, bodyRect.Y + 12, bodyRect.Width - 12, 20), 8.6f, false, inkMuted, hAlign: StringAlignment.Center);
+                }
+                else if (_btLoading && _btDevices.Count == 0)
+                {
+                    _renderer.DrawTextStr("Loading devices…", new RectangleF(bodyRect.X + 6, bodyRect.Y + 12, bodyRect.Width - 12, 20), 8.6f, false, inkMuted, hAlign: StringAlignment.Center);
+                }
+                else if (_btDevices.Count == 0)
+                {
+                    _renderer.DrawTextStr("No paired devices found", new RectangleF(bodyRect.X + 6, bodyRect.Y + 12, bodyRect.Width - 12, 20), 8.6f, false, inkMuted, hAlign: StringAlignment.Center);
+                }
+                else
+                {
+                    float maxScroll = Math.Max(0.0f, _btDevices.Count * itemH - bodyRect.Height);
+                    _drawerScrollY = Math.Clamp(_drawerScrollY, 0.0f, maxScroll);
+                    for (int i = 0; i < _btDevices.Count; ++i)
+                    {
+                        var dev = _btDevices[i];
+                        var rowR = new RectangleF(bodyRect.X, bodyRect.Y + i * itemH - _drawerScrollY, bodyRect.Width, itemH - 2);
+                        if (rowR.Bottom < bodyRect.Top || rowR.Top > bodyRect.Bottom) continue;
+                        float rh = GetHover($"qc-bt-{i}", rowR.Contains(_mouseX, _mouseY));
+                        if (dev.IsConnected || rh > 0.01f)
+                        {
+                            _renderer.FillRoundedRect(rowR, 7.0f,
+                                dev.IsConnected
+                                    ? Color.FromArgb(42, tileActive.R, tileActive.G, tileActive.B)
+                                    : Color.FromArgb((int)(28 * rh), 255, 255, 255));
+                        }
+                        _renderer.DrawLucideIcon("bluetooth", rowR.X + 12, rowR.Y + rowR.Height * 0.5f, 11.5f, dev.IsConnected ? tileActive : inkMuted);
+                        _renderer.DrawTextStr(dev.Name, new RectangleF(rowR.X + 26, rowR.Y + 3, rowR.Width - 94, 18), 8.8f, dev.IsConnected, dev.IsConnected ? inkPrimary : inkMuted);
+                        string badge = dev.IsConnected ? "Connected" : "Paired";
+                        _renderer.DrawTextStr(badge, new RectangleF(rowR.Right - 72, rowR.Y + 3, 64, 18), 7.8f, false, dev.IsConnected ? tileActive : inkMuted, hAlign: StringAlignment.Far);
+                        _renderer.AddHitRegion($"qc-bt-item-{i}", rowR, () =>
+                        {
+                            try { Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true }); } catch { }
+                        });
+                    }
+                }
+            }
+            _renderer.G.Clip = prevClip;
+        }
+
+        private void ConnectWifiNetwork(WifiNetItem net)
+        {
+            if (net == null || string.IsNullOrWhiteSpace(net.Ssid)) return;
+            if (net.IsConnected) return;
+            if (!net.IsSaved)
+            {
+                try { Process.Start(new ProcessStartInfo("ms-availablenetworks:") { UseShellExecute = true }); }
+                catch
+                {
+                    try { Process.Start(new ProcessStartInfo("ms-settings:network-wifi") { UseShellExecute = true }); } catch { }
+                }
+                return;
+            }
+            _wifiStatusHint = $"Connecting to {net.Ssid}…";
+            RenderNow();
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    string safeName = net.Ssid.Replace("\"", "\\\"");
+                    RunNetsh($"wlan connect name=\"{safeName}\"");
+                }
+                catch { }
+                System.Threading.Thread.Sleep(1100);
+                RefreshWifiNetworksAsync();
+            });
+        }
+
+        private void RefreshWifiNetworksAsync()
+        {
+            _wifiLoading = true;
+            _ = Task.Run(() =>
+            {
+                var found = new Dictionary<string, WifiNetItem>(StringComparer.OrdinalIgnoreCase);
+                string curSsid = QueryCurrentSsid();
+                try
+                {
+                    var saved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    string profOut = RunNetsh("wlan show profiles");
+                    foreach (string raw in profOut.Split('\n'))
+                    {
+                        string line = raw.Trim();
+                        int idx = line.IndexOf("All User Profile", StringComparison.OrdinalIgnoreCase);
+                        if (idx < 0) continue;
+                        int colon = line.IndexOf(':', idx);
+                        if (colon >= 0)
+                        {
+                            string name = line.Substring(colon + 1).Trim();
+                            if (!string.IsNullOrWhiteSpace(name)) saved.Add(name);
+                        }
+                    }
+
+                    string netOut = RunNetsh("wlan show networks mode=bssid");
+                    string activeSsid = "";
+                    foreach (string raw in netOut.Split('\n'))
+                    {
+                        string line = raw.Trim();
+                        if (line.StartsWith("SSID ", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int colon = line.IndexOf(':');
+                            activeSsid = colon >= 0 ? line.Substring(colon + 1).Trim() : "";
+                            if (!string.IsNullOrWhiteSpace(activeSsid) && !found.ContainsKey(activeSsid))
+                            {
+                                found[activeSsid] = new WifiNetItem
+                                {
+                                    Ssid = activeSsid,
+                                    IsSaved = saved.Contains(activeSsid),
+                                    IsConnected = string.Equals(activeSsid, curSsid, StringComparison.OrdinalIgnoreCase)
+                                };
+                            }
+                        }
+                        else if (line.StartsWith("Signal", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(activeSsid))
+                        {
+                            int colon = line.IndexOf(':');
+                            if (colon >= 0)
+                            {
+                                string pct = line.Substring(colon + 1).Replace("%", "").Trim();
+                                if (int.TryParse(pct, out int sig) && found.TryGetValue(activeSsid, out var item))
+                                    item.Signal = Math.Max(item.Signal, sig);
+                            }
+                        }
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(curSsid) && !found.ContainsKey(curSsid))
+                    {
+                        found[curSsid] = new WifiNetItem { Ssid = curSsid, Signal = 100, IsConnected = true, IsSaved = true };
+                    }
+                }
+                catch { }
+
+                var ordered = found.Values
+                    .OrderByDescending(n => n.IsConnected)
+                    .ThenByDescending(n => n.IsSaved)
+                    .ThenByDescending(n => n.Signal)
+                    .ThenBy(n => n.Ssid, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                _currentWifiSsid = curSsid;
+                _wifiNetworks = ordered;
+                _wifiLoading = false;
+                _wifiStatusHint = "";
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated && Visible)
+                        BeginInvoke(new Action(() => { if (!IsDisposed && Visible) RenderNow(); }));
+                }
+                catch { }
+            });
+        }
+
+        private void RefreshBluetoothDevicesAsync()
+        {
+            _btLoading = true;
+            _ = Task.Run(() =>
+            {
+                var list = new List<BtDevItem>();
+                try
+                {
+                    var sp = new BLUETOOTH_DEVICE_SEARCH_PARAMS
+                    {
+                        dwSize = Marshal.SizeOf<BLUETOOTH_DEVICE_SEARCH_PARAMS>(),
+                        fReturnAuthenticated = true,
+                        fReturnRemembered = true,
+                        fReturnUnknown = false,
+                        fReturnConnected = true,
+                        fIssueInquiry = false,
+                        cTimeoutMultiplier = 0,
+                        hRadio = IntPtr.Zero
+                    };
+                    var info = new BLUETOOTH_DEVICE_INFO { dwSize = Marshal.SizeOf<BLUETOOTH_DEVICE_INFO>() };
+                    IntPtr hFind = BluetoothFindFirstDevice(ref sp, ref info);
+                    if (hFind != IntPtr.Zero)
+                    {
+                        try
+                        {
+                            do
+                            {
+                                string nm = info.szName?.Trim() ?? "";
+                                if (!string.IsNullOrWhiteSpace(nm))
+                                    list.Add(new BtDevItem { Name = nm, IsConnected = info.fConnected });
+                            }
+                            while (BluetoothFindNextDevice(hFind, ref info));
+                        }
+                        finally { BluetoothFindDeviceClose(hFind); }
+                    }
+                }
+                catch { }
+
+                _btDevices = list
+                    .OrderByDescending(d => d.IsConnected)
+                    .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                _btLoading = false;
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated && Visible)
+                        BeginInvoke(new Action(() => { if (!IsDisposed && Visible) RenderNow(); }));
+                }
+                catch { }
+            });
+        }
+
+        private static string QueryCurrentSsid()
+        {
+            string txt = RunNetsh("wlan show interfaces");
+            foreach (string raw in txt.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("SSID", StringComparison.OrdinalIgnoreCase) &&
+                    !line.StartsWith("BSSID", StringComparison.OrdinalIgnoreCase))
+                {
+                    int colon = line.IndexOf(':');
+                    if (colon >= 0)
+                    {
+                        string ssid = line.Substring(colon + 1).Trim();
+                        if (!string.IsNullOrWhiteSpace(ssid)) return ssid;
+                    }
+                }
+            }
+            return "";
+        }
+
+        private static string RunNetsh(string args)
+        {
+            try
+            {
+                using var p = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "netsh.exe",
+                    Arguments = args,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                });
+                if (p == null) return "";
+                string txt = p.StandardOutput.ReadToEnd();
+                p.WaitForExit(2000);
+                return txt;
+            }
+            catch { return ""; }
         }
 
         private void DrawSliderCard(
@@ -650,9 +1102,9 @@ namespace OpenPixel.UI
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            if (_audioPickerExpanded)
+            if (_activeDrawer != DrawerMode.None)
             {
-                _audioScrollY = Math.Max(0.0f, _audioScrollY - e.Delta * 0.35f);
+                _drawerScrollY = Math.Max(0.0f, _drawerScrollY - e.Delta * 0.35f);
                 RenderNow();
             }
         }
